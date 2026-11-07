@@ -140,6 +140,36 @@ apply 中途失败或进程中断时，未执行的步骤不会自动重试，�
 - **回滚**：仅对 `PARTIAL_APPLIED` / `APPLIED` 计划中含执行前快照的 `apply_k8s` 步骤有效，一键恢复到变更前；创建类对象（变更前不存在）无法自动回滚；
 - **删除**：仅允许删除「已过期且非全部成功」的计划（物理删除，不可恢复）；已成功执行的计划永远保留，作为变更证据。
 
+## 多个计划：批量等待与任务分组
+
+一次对话往往会产生多个计划（例如「把这三个 Deployment 都重启」会拆成三条）。Kuboard 提供两组工具处理这种场景。
+
+### 批量等待（已知 planId）
+
+智能体已经拿到一批 planId 时，用 **`await_plan_results(planIds, cursor?, timeoutSeconds?, waitFor?)`** 一次等待 1~20 个计划：
+
+- 其中**任意一个**获批或进入终态就立即返回，不必等全部计划（谁先批先干谁）；
+- 整批只占 **1 个**等待者配额（与单个 `await_plan_result` 共享同一个配额池，不会因为批量而多占）；
+- 返回体带 `nextActions` 数组，按顺序执行即可：已获批的计划调 `apply_plan_after_approval`，仍有未决计划则按 `loop` 动作的 arguments 立即再调本工具，全部终态则 `stop`；
+- 任一 planId 不存在或不属于当前用户时**整体拒绝**，不会返回部分信息。
+
+### 任务分组（不预枚举 planId）
+
+如果智能体事先不知道计划 ID（计划是运行中才新建的），用事件流工具：
+
+| 工具 | 作用 |
+| --- | --- |
+| `list_plan_events(cursor?, scope?, taskId?)` | 按游标拉取权限范围内所有计划的审批 / 执行事件（pull 模式）。`scope=task`（默认）只看本任务，`scope=user` 看该用户全部计划 |
+| `await_plan_events(cursor?, scope?, taskId?, timeoutSeconds?)` | 阻塞等待「作用域内出现任意新事件」，返回结构同上并带 `timedOut` |
+
+`scope=task` 时需要传 `taskId` —— 它就是 `create_plan` 时传入的同一个值（`create_plan(taskId?, taskTitle?)`）。这样同一用户的多条对话不会互相看到对方的计划。
+
+典型循环是 `list_plan_events` → 处理事件 → `await_plan_events(nextCursor)` → 回到 `list_plan_events`。两个工具都返回 `nextCursor`，原样回传即可；`timedOut=true` 不是错误，立即再调一次。
+
+::: tip 审批页面按任务分组
+Kuboard 的审批页面会按 `taskId` 把同一任务的多个计划聚成一张任务卡，显示待批数量、最早过期时间与冲突提示，并支持批量批准。历史计划未声明 `taskId` 时归入「未分组」。
+:::
+
 ## 超时与恢复
 
 ::: tip
