@@ -109,6 +109,38 @@ redis-cli --scan --pattern 'prod:*'
 浏览器侧探测结果（反向代理探测、请求长度探测）在未配置前缀时使用 `kbd` 作为前缀（如 `kbd:probe:proxy`）；配置了前缀则与其它 key 一致带该前缀。
 :::
 
+## 管理员初始密码
+
+内置管理员 `admin` 的初始密码默认为 `Kuboard123`。如需在部署时直接指定一个自定义初始密码，可设置环境变量 `KUBOARD_ADMIN_DEFAULT_PASSWORD`：
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `KUBOARD_ADMIN_DEFAULT_PASSWORD` | 空（不启用） | 内置管理员 `admin` 的初始密码。仅在 `admin` 当前密码仍是内置默认值 `Kuboard123` 时生效；已在界面修改过密码则忽略该变量 |
+
+**生效规则**
+
+- **每次启动都会检查**：只要 `admin` 的密码仍是 `Kuboard123`，启动时就会被改为该变量值；已被修改过则不会被覆盖（重启后也不会回退）。
+- **只在"还是默认密码"时写入**：如果 `admin` 已经被改成其它密码，变量会被忽略，启动日志中会有一条告警说明。
+- **会重置初始密码有效期并解除试错锁定**：写入新密码的同时按「初始密码有效时长」重置过期时间、清零密码错误与锁定计数，因此默认密码已过期或账号已被锁定也能正常登录。
+- **密码长度上限 72 字节**：超过会被忽略并告警（Kubernetes Secret 中的值不要带多余换行）。
+- **不满足密码策略时仍会生效**：若变量值不符合「密码策略」（长度 / 复杂度），仅告警、仍按原值设置，用来尊重部署方显式提供的凭据。
+- **变量值怀疑泄漏时**：直接把变量去掉并重启不会回退密码（因为此时已不是默认值），需在界面中再改一次密码。
+
+**推荐写法（Kubernetes Secret 注入，避免密码出现在 `kubectl describe pod` 中）**
+
+```yaml
+env:
+  - name: KUBOARD_ADMIN_DEFAULT_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: kuboard-admin
+        key: password
+```
+
+::: warning 从 v3 迁移过来的用户
+v3 文档中的 `KUBOARD_ADMIN_DERAULT_PASSWORD`（历史拼写）**在 v4 不再生效**，请改用本节的 `KUBOARD_ADMIN_DEFAULT_PASSWORD`。两者不要同时配置。
+:::
+
 ## 其他参数
 
 | 环境变量 | 默认值 | 说明 |

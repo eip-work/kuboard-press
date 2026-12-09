@@ -25,6 +25,10 @@ The Kuboard container listens on port 80 and receives all connection settings th
 
 Save the manifest below as `kuboard.yaml` (adjust passwords and the storage class), run `kubectl apply -f kuboard.yaml`, wait until both pods are `Running`, then open `http://<any node IP>:30080` and sign in with `admin` / `Kuboard123`, and change the password.
 
+::: tip Want to set the initial password of `admin` at deployment time?
+Add `KUBOARD_ADMIN_DEFAULT_PASSWORD` to the `env` of the Deployment (injecting it from a Secret is recommended). The initial password of `admin` is then the value of that variable and `Kuboard123` no longer applies. See [Environment Variables](../reference/kuboard-env#administrator-initial-password).
+:::
+
 ```yaml
 apiVersion: v1
 kind: Namespace

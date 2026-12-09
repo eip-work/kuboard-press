@@ -80,6 +80,7 @@ The following has no readable API in v3 or no equivalent in v4, and must be rebu
 | --- | --- | --- |
 | **v3 license** | Product policy: v3 / v4 licenses are not interchangeable | Request and import a v4 license |
 | **User passwords** | The v3 API never returns passwords | Sign in with the initial password and change it immediately |
+| **v3 `KUBOARD_ADMIN_DERAULT_PASSWORD`** | v4 uses `KUBOARD_ADMIN_DEFAULT_PASSWORD` instead (see [Environment Variables](../reference/kuboard-env#administrator-initial-password)) | Set the initial password of `admin` with the new variable name at deployment time; the old v3 name no longer works in v4 |
 | **MFA** | v3 stores plaintext seeds / recovery codes, incompatible with v4 TOTP + bcrypt | Users re-bind MFA in v4 |
 | **v3 access keys (AK/SK)** | Scoped to the v3 user; administrators cannot list them | Recreate in v4 and update MCP / CI configuration |
 | **Audit policy / logs** | Different structure and storage (v3 history lives in a time-series DB) | Reconfigure in v4; archive old logs separately if needed |

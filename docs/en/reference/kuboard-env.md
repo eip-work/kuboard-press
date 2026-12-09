@@ -109,6 +109,38 @@ redis-cli --scan --pattern 'prod:*'
 The browser-side probe results (reverse-proxy probe, request-size probe) use `kbd` as their prefix when no deployment prefix is configured (e.g. `kbd:probe:proxy`); with a prefix configured they carry it like every other key.
 :::
 
+## Administrator Initial Password
+
+The built-in administrator `admin` has the initial password `Kuboard123`. To set a custom initial password at deployment time, set the environment variable `KUBOARD_ADMIN_DEFAULT_PASSWORD`:
+
+| Environment Variable | Default Value | Description |
+| --- | --- | --- |
+| `KUBOARD_ADMIN_DEFAULT_PASSWORD` | empty (disabled) | Initial password of the built-in administrator `admin`. Only takes effect while the current password of `admin` is still the built-in default `Kuboard123`; if the password was already changed in the UI, the variable is ignored |
+
+**How it works**
+
+- **Checked on every startup**: as long as the password of `admin` is still `Kuboard123`, it is changed to the value of this variable at startup. Once the password has been changed, it is never overwritten (and never reverts on restart).
+- **Only written while the password is still the default**: if `admin` already has a different password, the variable is ignored and the startup log contains a warning.
+- **Also resets the password expiry and clears the lockout counters**: the new password comes with a refreshed initial-password expiry and reset error/lockout counters, so a default password that already expired or a locked account can still sign in.
+- **72-byte limit**: longer values are ignored with a warning (watch out for stray line breaks in Kubernetes Secrets).
+- **Applied even when it does not match the password policy**: if the value violates the password policy (length / complexity), it is only warned about and still applied, to respect the credential explicitly provided by the operator.
+- **If you suspect the value leaked**: removing the variable and restarting does not revert the password (it is no longer the default value), so change the password in the UI once more.
+
+**Recommended form (inject via Kubernetes Secret so the password does not show up in `kubectl describe pod`)**
+
+```yaml
+env:
+  - name: KUBOARD_ADMIN_DEFAULT_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: kuboard-admin
+        key: password
+```
+
+::: warning Users coming from v3
+`KUBOARD_ADMIN_DERAULT_PASSWORD` from the v3 documentation (historic spelling) **no longer works in v4** — use `KUBOARD_ADMIN_DEFAULT_PASSWORD` from this section instead. Do not configure both.
+:::
+
 ## Other Parameters
 
 | Environment Variable | Default Value | Description |

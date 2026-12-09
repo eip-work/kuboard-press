@@ -84,6 +84,10 @@
   - 管理员用户为： `admin`
   - 默认密码为 ： `Kuboard123`
 
+  ::: tip 部署时指定了初始密码？
+  如果部署时设置了 `KUBOARD_ADMIN_DEFAULT_PASSWORD` 环境变量，`admin` 的初始密码就是该变量的值（`Kuboard123` 不再生效）。详见[环境变量参考](../reference/kuboard-env#管理员初始密码)。
+  :::
+
   **此时您已完成了 Kuboard v4 的安装**。后续请在 Kuboard 界面上执行如下操作：
 
   - 修改 `admin` 的密码

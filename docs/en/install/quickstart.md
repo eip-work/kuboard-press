@@ -84,6 +84,10 @@ Steps:
   - Administrator: `admin`
   - Default password: `Kuboard123`
 
+  ::: tip Did you set an initial password at deployment time?
+  If you set the `KUBOARD_ADMIN_DEFAULT_PASSWORD` environment variable when deploying, the initial password of `admin` is the value of that variable (`Kuboard123` no longer applies). See [Environment Variables](../reference/kuboard-env#administrator-initial-password).
+  :::
+
   **You have finished installing Kuboard v4.** Next, use the UI to:
 
   - Change the `admin` password

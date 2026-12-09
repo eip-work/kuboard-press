@@ -25,6 +25,10 @@ Kuboard 容器监听 80 端口，连接信息全部通过环境变量注入；�
 
 把下面内容保存为 `kuboard.yaml`（密码、存储类按需修改），执行 `kubectl apply -f kuboard.yaml`，等两个 Pod 都 `Running` 后访问 `http://<任意节点 IP>:30080`，用 `admin` / `Kuboard123` 登录并修改密码。
 
+::: tip 想在部署时指定 admin 的初始密码？
+在 Deployment 的 `env` 中增加 `KUBOARD_ADMIN_DEFAULT_PASSWORD` 即可（推荐用 Secret 注入）。此时 `admin` 的初始密码就是该变量的值，`Kuboard123` 不再生效。详见[环境变量参考](../reference/kuboard-env#管理员初始密码)。
+:::
+
 ```yaml
 apiVersion: v1
 kind: Namespace
