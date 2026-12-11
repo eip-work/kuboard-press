@@ -190,6 +190,11 @@ const zhSidebar = {
     { text: '实时推送', items: [
       { text: 'SSE 实时推送', link: '/zh/ops/sse' },
     ]},
+    { text: '算力与推理', items: [
+      { text: '算力（GPU）', link: '/zh/ops/gpu-inventory' },
+      { text: '推理发布预检', link: '/zh/ops/inference-preflight' },
+      { text: '推理服务指标', link: '/zh/ops/serving-metrics' },
+    ]},
   ],
   '/zh/reference/': [
     { text: '系统配置', items: [
@@ -381,6 +386,11 @@ const enSidebar = {
     ]},
     { text: 'Realtime Streaming', items: [
       { text: 'SSE', link: '/en/ops/sse' },
+    ]},
+    { text: 'Compute & Inference', items: [
+      { text: 'GPU Compute', link: '/en/ops/gpu-inventory' },
+      { text: 'Inference Preflight', link: '/en/ops/inference-preflight' },
+      { text: 'Serving Metrics', link: '/en/ops/serving-metrics' },
     ]},
   ],
   '/en/reference/': [
