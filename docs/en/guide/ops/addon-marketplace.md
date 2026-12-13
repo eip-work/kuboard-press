@@ -19,14 +19,17 @@ The two are independent of each other: resources installed through the Addon Mar
 
 1. In the left menu, go to **Cluster Management → Kubernetes Clusters**, click the target cluster, and open the cluster details page.
 2. Click the **Kuboard Addons** tab (it is only shown when the cluster status is ready).
-3. There are two sub-tabs at the top of the page:
+3. There are three sub-tabs on the left of the page:
 
 | Tab | Purpose |
 |---|---|
-| Installed Addons | Lists the cards of the Addons installed in the cluster; you can open their details, find new Addons, or create a custom Addon |
+| Installed Addons | Lists the cards of the Addons installed in the cluster; filter by status (All / Pending / Enabled / Disabled) or by keyword, and continue setup, disable/enable or uninstall directly from a card |
 | Addon Repository | Opens the Addon Marketplace page to browse and install new Addons |
+| Extensions | Collects the extension entries provided by the enabled Addons of this cluster |
 
-<!-- screenshot-todo: cluster details page → Kuboard Addons tab (two sub-tabs: Installed Addons / Addon Repository) -->
+The selected sub-tab is kept in the address bar (`?addonTab=`), so refreshing the page or sharing the link returns to the same sub-tab.
+
+<!-- screenshot-todo: cluster details page → Kuboard Addons tab (three sub-tabs: Installed Addons / Addon Repository / Extensions) -->
 
 ## Browse and Search Addons
 
@@ -36,6 +39,10 @@ Click the **Addon Repository** tab, and Kuboard embeds the Addon Marketplace int
 - **Search**: filter by keyword through the search box, or browse by category;
 - **Identify installed Addons**: the marketplace marks the Addons already installed in this cluster, so you don't install them twice;
 - **Start installation**: click **Install** on the card of the target Addon to begin the installation flow.
+
+::: tip Version matching is based on the card title
+The Addon Repository content is provided by an **external online service**, and the marketplace page itself does not filter by cluster version. Before installing, read the Kubernetes version range in the Addon card title and pick the Addon that fits your cluster. The top of the repository page shows the current cluster version (for example, v1.28.15) for comparison; that line is not shown while the cluster version has not been synchronized yet.
+:::
 
 <!-- screenshot-todo: full view of the Addon Repository page (embedded marketplace page + Addon cards + search/categories) -->
 
