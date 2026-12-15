@@ -109,16 +109,6 @@ redis-cli --scan --pattern 'prod:*'
 浏览器侧探测结果（反向代理探测、请求长度探测）在未配置前缀时使用 `kbd` 作为前缀（如 `kbd:probe:proxy`）；配置了前缀则与其它 key 一致带该前缀。
 :::
 
-## 高可用授权限制
-
-多副本（`KUBOARD_CACHE_PROVIDER=redis`）部署时，Kuboard 会判定当前是否处于「持续多副本」运行：未授权的高可用部署只允许最早启动的实例对外服务，其余实例返回 **503**（错误码 `HA_MODE_REQUIRES_LICENSE`），登录、授权文件与健康诊断不受限制。本组变量用于调整这一判定的窗口与处置方式，单副本部署无需配置；高可用部署方式见 [高可用部署](../install/ha)。
-
-| 环境变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `KUBOARD_HA_ENFORCEMENT` | `restricted` | 未授权时的处置：`restricted` 真正限制（默认）；`warn` 只写告警、不限制访问，用于存量环境过渡与排障 |
-| `KUBOARD_HA_LICENSE_GRACE_DAYS` | `30` | 授权过期后的宽限期（天）。宽限期内仍按已授权处理，避免授权到期当天生产环境直接降级 |
-| `KUBOARD_HA_MULTI_INSTANCE_SUSTAIN_SECONDS` | `180` | 判定「持续多副本」的窗口（秒）。窗口用于放过 `replicas=1` 滚动升级时的瞬时双 Pod，避免升级过程被误判为高可用运行 |
-
 ## 管理员初始密码
 
 内置管理员 `admin` 的初始密码默认为 `Kuboard123`。如需在部署时直接指定一个自定义初始密码，可设置环境变量 `KUBOARD_ADMIN_DEFAULT_PASSWORD`：
@@ -164,19 +154,6 @@ v3 文档中的 `KUBOARD_ADMIN_DERAULT_PASSWORD`（历史拼写）**在 v4 不�
 | `KUBOARD_MAX_HTTP_REQUEST_HEADER_SIZE` | `32KB` | 单次 HTTP 请求行 + 请求头的解析上限。资源列表页多选命名空间时列表查询 URL 变长，命名空间较多时默认值会被撑破（鉴权前 HTTP 400）；前置 Nginx / 网关 / 云负载均衡的同类限制需同步放宽 |
 | `KUBOARD_TRUSTED_PROXIES` | 空 | 受信代理网段（逗号分隔的 CIDR 或单个 IP）。只有来自这些地址的请求才采信 `X-Forwarded-For` / `X-Real-IP`，且只采信最近一跳；留空 = 回环 + RFC1918 私网 + IPv6 ULA / link-local（覆盖同机 Nginx、docker-compose 与 Kubernetes Ingress）。多级代理（如 CDN → Nginx）需把各级代理自身的地址填进来，配置方式见 [反向代理](../install/reverse-proxy) |
 | `SPRING_THREADS_VIRTUAL_ENABLED` | `true` | 是否用虚拟线程承载请求（Java 25）。SSE / MCP / 上传下载等长连接不再各占一个平台线程，显著降低高并发场景的内存占用；现场遇到兼容问题时设为 `false` 可回到旧行为，无需更换镜像 |
-
-## Agent 变更成效采样（MCP）
-
-开启 MCP 后，Kuboard 会按窗口回看「智能体提交的变更是否真的生效」，用于 Agent 变更审批页的成效统计。默认配置适用于绝大多数站点，只有需要临时缩短窗口做验证、或需要压降采样开销时才调整。
-
-| 环境变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `KUBOARD_AGENT_OUTCOME_ENABLED` | `true` | 采样总开关。`false` = 立即停止采样，已落库的数据保留、不清理 |
-| `KUBOARD_AGENT_OUTCOME_WINDOWS` | `10m,1h,24h` | 采样窗口（相对变更执行完成时间），逗号分隔且必须严格递增；支持 `ms` / `s` / `m` / `h` / `d` 后缀与 ISO-8601（如 `PT10M`）。最后一个窗口采样完成后该记录即冻结，之后不再采样 |
-| `KUBOARD_AGENT_OUTCOME_BATCH_SIZE` | `50` | 单轮扫描的候选计划数上限 |
-| `KUBOARD_AGENT_OUTCOME_PER_PLAN_BUDGET_MILLIS` | `5000` | 单个计划的判定预算（毫秒）；超时的计划留到下一轮 |
-| `KUBOARD_AGENT_OUTCOME_PER_RUN_BUDGET_MILLIS` | `60000` | 单轮调度的总预算（毫秒）；超出即停止本轮，剩余计划下一轮继续（不影响正确性） |
-| `KUBOARD_AGENT_OUTCOME_MAX_ATTEMPTS` | `3` | 单个计划连续失败的最大次数；达到后冻结为「未知（采样出错）」 |
 
 ## 排障
 
