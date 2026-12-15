@@ -18,7 +18,7 @@ Kuboard 默认使用 HTTP 协议，方便快速试用；生产环境请务必启
 - **页面缓存**：Kuboard 会自动为页面入口（`index.html`）下发"不缓存"策略，并为带哈希的静态资源（`/assets/`）下发长期缓存，升级后浏览器会立即加载新版页面。请勿在反向代理上再为 `location /` 统一添加 `expires` 或 `Cache-Control` 配置，也不要对入口页面开启 `proxy_cache` 或 CDN 缓存 —— 否则升级 Kuboard 后浏览器可能仍然加载旧页面（表现为界面功能无响应、布局错乱等）。如需缓存加速，只对 `/assets/` 路径配置长缓存即可。
 - **大文件下载**：文件浏览器的 HTTP 流式下载走 `/k8s-download/`，反向代理必须关闭响应缓冲（`proxy_buffering off`）并放宽 `proxy_read_timeout` / `proxy_send_timeout`，否则大文件会先被代理完整落盘、或在中途超时断开（表现为「下载卡住 / 中断」）。请按下文的 `location /k8s-download/` 配置。
 - **大文件上传**：文件浏览器的 HTTP 流式上传走 `/k8s-upload/`，请求体大小默认受反向代理限制（Nginx 为 `client_max_body_size 1m`），超过即返回 **413**，表现为「上传失败：HTTP 413」。请在下文的 `location /k8s-upload/` 中放开该限制，并建议关闭 `proxy_request_buffering`，让字节边收边转发，而不是先由反向代理落一份完整的临时文件。
-- **大文件下载**：文件浏览器的 HTTP 流式下载走 `/k8s-download/`，响应是 chunked 流。反向代理默认会缓冲响应体，大文件下载会卡住、或把整个文件读进代理内存。请在下文的 `location /k8s-download/` 中关闭 `proxy_buffering`，并放宽 `proxy_read_timeout`。
+- **集群反向代理（Kuboard Proxy）**：从 Kuboard 界面访问集群内没有对外入口的 Service / Pod 端口时走 `/k8s-proxy/`（功能说明见 [Kuboard Proxy](../ops/kuboard-proxy)）。被代理的监控面板、告警管理界面等可能使用 SSE 或 WebSocket 长连接，反向代理需放行升级请求并放宽读写超时，否则表现为「打开就断」或 **502**。请按下文的 `location /k8s-proxy/` 配置。
 - **多命名空间列表请求**：资源列表页多选名称空间时，请求行会随选择数量增长。Kuboard 自身上限为 32KB（`KUBOARD_MAX_HTTP_REQUEST_HEADER_SIZE`），但 **Nginx 默认只允许约 8k**（`client_header_buffer_size 1k` + `large_client_header_buffers 4 8k`），超出即返回 **400 / 414**，表现为「列表页打不开」。必须在下文的 `server` 块中把这两项放宽到不小于 Kuboard 的取值。
 
 ## Nginx 配置样例
@@ -26,6 +26,12 @@ Kuboard 默认使用 HTTP 协议，方便快速试用；生产环境请务必启
 使用 Nginx 作为反向代理时，将注释标注的两处地址替换为您的域名和 Kuboard 节点地址后直接使用；如果 Nginx 上启用了 HTTPS，请一并取消各个 location 中 `# proxy_set_header X-Forwarded-Proto https;` 一行的注释。
 
 ```nginx
+# WebSocket 升级：按客户端是否请求升级决定 Connection 头，普通请求不受影响
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
 server {
   listen  80;
   server_name kuboard.yourdomain.com;   # 替换成你的域名
@@ -60,6 +66,23 @@ server {
     proxy_set_header X-Forwarded-Port $server_port;
     # proxy_set_header X-Forwarded-Proto https; # 如果您在反向代理上启用了 HTTPS
   }
+  # 集群反向代理 Kuboard Proxy（访问集群内 Service / Pod 端口，可能承载 SSE / WebSocket）
+  location /k8s-proxy/ {
+    proxy_pass  http://192.168.2.39:32567;  # 替换成你的节点地址
+    proxy_http_version 1.1;
+    proxy_pass_header Authorization;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-Port $server_port;
+    proxy_buffering off;            # 被代理的页面 / SSE 需边读边发
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+    # proxy_set_header X-Forwarded-Proto https; # 如果您在反向代理上启用了 HTTPS
+  }
   # 容器文件浏览器的 HTTP 流式下载（chunked 响应，必须关闭缓冲）
   location /k8s-download/ {
     proxy_pass  http://192.168.2.39:32567;  # 替换成你的节点地址
@@ -88,21 +111,6 @@ server {
     # proxy_set_header X-Forwarded-Proto https; # 如果您在反向代理上启用了 HTTPS
     client_max_body_size 0;        # 0 = 不限制；默认 1m，超过即 413
     proxy_request_buffering off;   # 边收边转，避免整份文件先落 Nginx 的临时文件
-    proxy_read_timeout 3600s;
-    proxy_send_timeout 3600s;
-  }
-  # 容器文件浏览器的 HTTP 流式下载（大文件必须关闭代理缓冲并放宽读超时）
-  location /k8s-download/ {
-    proxy_pass  http://192.168.2.39:32567;  # 替换成你的节点地址
-    proxy_http_version 1.1;
-    proxy_pass_header Authorization;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Host $http_host;
-    proxy_set_header X-Forwarded-Port $server_port;
-    # proxy_set_header X-Forwarded-Proto https; # 如果您在反向代理上启用了 HTTPS
-    proxy_buffering off;          # 边读边发，避免整份文件先落代理磁盘
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
   }
@@ -186,7 +194,7 @@ spec:
 
    Kubernetes Ingress 场景使用 `nginx.com/sticky-cookie-services` 或 nginx-ingress 内置的 session affinity（`nginx.org/affinity: cookie` + `nginx.org/affinity-cookie-name: SERVERID`）即可达到同样效果。
 
-2. **WebSocket 升级覆盖全路径**：Kuboard 的终端走 `/k8s-ws/`，K8s watch 走 `/k8s-api/` 与 `/api/k8s.kuboard.cn/`，MCP SSE 走 `/mcp` 与 `/mcp-subscriptions/`。原官方 HA 编排仅在 `/api/k8s.kuboard.cn/v4/clusters/` 上配了 WebSocket 升级，导致 HA 下终端与日志功能不可用。请参考 [高可用部署文档的 Nginx 完整样例](./ha#redis-cluster-opengauss-nginx-docker-compose-ha-opengaussyaml) 补齐全部路径。
+2. **WebSocket 升级覆盖全路径**：Kuboard 的终端走 `/k8s-ws/`，K8s watch 走 `/k8s-api/` 与 `/api/k8s.kuboard.cn/`，集群反向代理走 `/k8s-proxy/`，MCP SSE 走 `/mcp` 与 `/mcp-subscriptions/`。原官方 HA 编排仅在 `/api/k8s.kuboard.cn/v4/clusters/` 上配了 WebSocket 升级，导致 HA 下终端与日志功能不可用。请参考 [高可用部署文档的 Nginx 完整样例](./ha#redis-cluster-opengauss-nginx-docker-compose-ha-opengaussyaml) 补齐全部路径。
 
 3. **合理超时**：WebSocket 长连接可达数小时（K8s watch 持续推送、日志流持续输出），`proxy_read_timeout` 与 `proxy_send_timeout` 默认 60s 会把流截断。建议全局设置 86400s（24h）覆盖日常使用：
 

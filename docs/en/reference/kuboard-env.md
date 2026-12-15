@@ -109,6 +109,16 @@ redis-cli --scan --pattern 'prod:*'
 The browser-side probe results (reverse-proxy probe, request-size probe) use `kbd` as their prefix when no deployment prefix is configured (e.g. `kbd:probe:proxy`); with a prefix configured they carry it like every other key.
 :::
 
+## High-Availability License Limits
+
+With a multi-replica deployment (`KUBOARD_CACHE_PROVIDER=redis`), Kuboard decides whether it is running as a sustained multi-instance site: an unauthorized HA deployment lets only the earliest-started instance serve traffic, while the others return **503** (error code `HA_MODE_REQUIRES_LICENSE`); sign-in, the license file and health diagnostics stay reachable. The variables below tune the detection window and the disposition; single-replica deployments do not need them. See [high-availability deployment](../install/ha) for the deployment itself.
+
+| Environment Variable | Default Value | Description |
+| --- | --- | --- |
+| `KUBOARD_HA_ENFORCEMENT` | `restricted` | Disposition when unauthorized: `restricted` really enforces the limit (default); `warn` only logs a warning and does not restrict access, for migrating existing sites or troubleshooting |
+| `KUBOARD_HA_LICENSE_GRACE_DAYS` | `30` | Grace period (days) after the license expires. During the grace period the site is still treated as licensed, so production does not degrade on the expiry day |
+| `KUBOARD_HA_MULTI_INSTANCE_SUSTAIN_SECONDS` | `180` | Window (seconds) used to decide "sustained multi-instance". It lets the transient double Pod of a `replicas=1` rolling update through, so an upgrade is not mistaken for HA operation |
+
 ## Administrator Initial Password
 
 The built-in administrator `admin` has the initial password `Kuboard123`. To set a custom initial password at deployment time, set the environment variable `KUBOARD_ADMIN_DEFAULT_PASSWORD`:
@@ -152,6 +162,21 @@ env:
 | `SERVER_MGMT_PORT` | `9091` | Spring Boot management endpoint port, generally no need to change |
 | `KUBOARD_DDL_LOCK_TIMEOUT_SECONDS` | `300` | Upper bound (seconds) for waiting on the cross-instance DDL mutex. When several replicas start at the same time, only the instance that acquires the database-level lock runs the DDL scripts while the others wait; exceeding this timeout fails the startup (fail-fast). Raise it when the tables are large and the upgrade scripts take a long time |
 | `KUBOARD_MAX_HTTP_REQUEST_HEADER_SIZE` | `32KB` | Maximum bytes of a single HTTP request (request line + headers). Selecting many namespaces lengthens the list query URL, which can exceed the default with many namespaces and gets the request rejected with 400 before authentication. Relax the header length limits of the upstream Nginx / gateway / cloud load balancer at the same time |
+| `KUBOARD_TRUSTED_PROXIES` | empty | Trusted proxy networks (comma-separated CIDRs or single IPs). Only requests from these addresses have `X-Forwarded-For` / `X-Real-IP` trusted, and only the nearest hop is used. Empty = loopback + RFC1918 private networks + IPv6 ULA / link-local (covers same-host Nginx, docker-compose and Kubernetes Ingress). With multiple proxy tiers (e.g. CDN → Nginx) list the address of every proxy; see [reverse proxy](../install/reverse-proxy) |
+| `SPRING_THREADS_VIRTUAL_ENABLED` | `true` | Whether requests are carried by virtual threads (Java 25). Long-lived connections such as SSE / MCP / uploads and downloads no longer each hold a platform thread, which significantly lowers memory use under high concurrency. If you hit a compatibility problem in the field, set it to `false` to return to the old behaviour without changing the image |
+
+## Agent Change Outcome Sampling (MCP)
+
+With MCP enabled, Kuboard looks back over windows to check whether the changes an agent submitted actually took effect; this feeds the outcome statistics on the agent change approval page. The defaults suit almost every site — only tune them to shorten a window temporarily for verification or to reduce sampling overhead.
+
+| Environment Variable | Default Value | Description |
+| --- | --- | --- |
+| `KUBOARD_AGENT_OUTCOME_ENABLED` | `true` | Master switch for sampling. `false` stops sampling immediately; data already stored is kept and not cleaned up |
+| `KUBOARD_AGENT_OUTCOME_WINDOWS` | `10m,1h,24h` | Sampling windows (relative to when the change finished executing), comma-separated and strictly increasing; supports `ms` / `s` / `m` / `h` / `d` suffixes and ISO-8601 (e.g. `PT10M`). Once the last window is sampled the record is frozen and no longer sampled |
+| `KUBOARD_AGENT_OUTCOME_BATCH_SIZE` | `50` | Maximum number of candidate plans scanned per round |
+| `KUBOARD_AGENT_OUTCOME_PER_PLAN_BUDGET_MILLIS` | `5000` | Evaluation budget per plan (milliseconds); a plan that times out is left for the next round |
+| `KUBOARD_AGENT_OUTCOME_PER_RUN_BUDGET_MILLIS` | `60000` | Total budget per scheduled round (milliseconds); when exceeded the round stops and the remaining plans continue in the next round (correctness is unaffected) |
+| `KUBOARD_AGENT_OUTCOME_MAX_ATTEMPTS` | `3` | Maximum consecutive failures for one plan; after that the record is frozen as "unknown (sampler error)" |
 
 ## Troubleshooting
 

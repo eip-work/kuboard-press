@@ -14,9 +14,9 @@ A change plan's full approval flow (Approval Flow) consists of 5 phases, mapped 
 
 ```mermaid
 flowchart LR
-    A["CREATED<br/>Agent appends steps"] -->|finalize_plan| B["PENDING<br/>Waiting for manual approval"]
+    A["CREATED<br/>Agent appends steps"] -->|plan finalize| B["PENDING<br/>Waiting for manual approval"]
     B -->|Approve| C["APPROVED<br/>Issue one-time token"]
-    C -->|apply_plan_after_approval| D["APPLYING<br/>Execute step by step"]
+    C -->|plan apply| D["APPLYING<br/>Execute step by step"]
     D --> E["APPLIED<br/>All succeeded"]
     D --> F["PARTIAL_APPLIED<br/>Partially applied, cannot resume apply"]
     D --> G["FAILED<br/>First step failed"]
@@ -30,21 +30,25 @@ The plan moves forward one way along the arrows: the agent proposes a plan → y
 
 ## Phase 1: The Agent Proposes a Plan
 
-The agent builds and submits a plan using 3 tools:
+The agent builds and submits a plan with 3 actions of the `plan` tool:
 
-1. **`create_plan(description)`** creates an empty plan. `description` is the purpose of the operation shown to the approver (e.g. "restore the nginx deployment and open its port"), displayed at the top of the approval screen.
-2. **`append_step_to_plan(planId, tool, args, description)`** appends each object to be changed as a step of the plan. A **dry-run rehearsal** is performed before appending:
+1. **`plan(action="create", description=…)`** creates an empty plan. `description` is the purpose of the operation shown to the approver (e.g. "restore the nginx deployment and open its port"), displayed at the top of the approval screen; you may also pass `taskId` / `taskTitle` to group the plans of one task.
+2. **`plan(action="append", planId=…, tool=…, args=…, description=…)`** appends each object to be changed as a step of the plan. A **dry-run rehearsal** is performed before appending:
    - Rehearsal passes → the step enters the plan;
    - The cluster does not support dry-run (Kubernetes 1.15~1.17) → degraded pass;
    - Rehearsal fails → the step is rejected; the agent must fix the parameters and retry, or drop the object.
-3. **`finalize_plan(planId)`** submits the plan so it appears on the approval page. After submission, no more steps can be appended; an empty plan cannot be submitted.
+
+   When unsure which parameters a write tool takes, call `plan(action="describe_step", tool=…)` first — write tools are not in the tool list, so this is the only way to inspect them.
+3. **`plan(action="finalize", planId=…)`** submits the plan so it appears on the approval page. After submission, no more steps can be appended; an empty plan cannot be submitted.
 
 The tools that can be appended form the **write-operation whitelist** (also the criterion for "whether approval is mandatory"):
 
 ```json
 ["apply_k8s", "patch_k8s", "delete_k8s", "delete_k8s_collection",
  "drain_node", "evict_pod",
- "restart_workload", "scale_workload", "rollback_workload"]
+ "restart_workload", "scale_workload", "rollback_workload",
+ "exec_pod_change", "run_debug_pod",
+ "silence_create", "silence_delete"]
 ```
 
 ::: tip One plan = one operation intent
@@ -69,13 +73,13 @@ To abandon a plan that has already been submitted, reject it (cancellation is no
 
 Once you approve, the result is returned to the waiting agent automatically — **you do not have to copy any token by hand**:
 
-- The agent blocks on **`await_plan_result(planId, timeoutSeconds?, sinceSeq?)`** waiting for your approval result. It waits 25 seconds by default and can wait up to 1800 seconds.
+- The agent blocks on **`plan(action="await", planId=…, waitSeconds=1800, sinceSeq=…)`** waiting for your approval result. Waiting is event-driven: approval returns immediately, so give it the full budget (up to 1800 seconds); when continuing, pass the previous `latestSeq` back as `sinceSeq`.
 - Every return carries a **`nextAction`** telling the agent what to do next:
 
 | `nextAction` type | When it appears | What the agent should do |
 | --- | --- | --- |
-| `loop` | Still waiting for approval / executing | Call `await_plan_result` again immediately |
-| `call_tool` | Approved | Call the next tool named by `nextAction` |
+| `loop` | Still waiting for approval / executing | Call `plan(action="await")` again immediately (with `sinceSeq`) |
+| `call_tool` | Approved | Call the next step named by `nextAction` (usually `plan(action="apply")`) |
 | `stop` | Reached a terminal state | Report the result and finish |
 
 A wait timeout (`timedOut=true`) is not an error — the agent should keep waiting rather than come back to you. Concurrent waits are subject to a quota (2 per user, 32 globally); when exceeded the call returns "busy" immediately without holding a request thread.
@@ -93,7 +97,7 @@ After approval, the server issues a **one-time token** (approval token) for that
 | Holder only | Only the user who owns the plan can execute with it |
 | Idempotent re-read | Approving again does not issue a new token — the original is returned |
 
-After receiving the approval result, the agent calls **`apply_plan_after_approval(planId)`** to continue execution. The token may be omitted — the server reads the already-approved token of that plan automatically. If the administrator has turned off "auto-continue after approval", you must copy the token from the UI and the agent must pass it explicitly to `apply_plan(planId, approvalToken)`.
+After receiving the approval result, the agent calls **`plan(action="apply", planId=…)`** to continue execution. The token may be omitted — the server automatically reads the still-valid token already issued for that plan; `plan(action="status", planId=…)` also returns the token.
 
 ::: warning The token is a write authorization
 The token is equivalent to authorization to write to the cluster — do not leak it to anyone other than the plan owner; if it is not used within 15 minutes it expires and re-approval is needed.
@@ -132,7 +136,7 @@ Once the plan reaches a terminal state, everyone collects the results:
 **Agent side**
 
 - The execution call returns the plan's terminal state with `applied` / `failed` / `skipped` counts, plus each step's status and error message;
-- `get_plan_approve_status` is used before execution to check which objects were approved / skipped.
+- `plan(action="status", planId=…)` is used before execution to check which objects were approved / skipped.
 
 **User side (UI)**
 
@@ -146,25 +150,25 @@ A single conversation often produces several plans — "restart these three Depl
 
 ### Batch waiting (known planIds)
 
-When the agent already holds a list of planIds, **`await_plan_results(planIds, cursor?, timeoutSeconds?, waitFor?)`** waits for 1 to 20 plans at once:
+When the agent already holds a list of planIds, **`plan(action="await_batch", planIds=[…])`** waits for 1 to 20 plans at once:
 
 - it returns as soon as **any one** of them is approved or reaches a terminal state — it does not wait for all of them;
-- the whole batch consumes a **single** waiter slot (shared with the per-plan `await_plan_result`), so batching never eats extra quota;
-- the response carries a `nextActions` array to execute in order: for each approved plan call `apply_plan_after_approval`; if some plans are still pending, immediately call this tool again with the arguments from the `loop` action; when all are terminal, `stop`;
+- the whole batch consumes a **single** waiter slot (shared with the per-plan `plan(action="await")`), so batching never eats extra quota;
+- the response carries a `nextActions` array to execute in order: for each approved plan call `plan(action="apply")`; if some plans are still pending, immediately call this action again with the arguments from the `loop` action; when all are terminal, `stop`;
 - if any planId does not exist or does not belong to the current user, the call is **rejected as a whole** — partial information is never returned.
 
 ### Task grouping (no planId up front)
 
-When the agent does not know the plan IDs up front (plans are created while the session runs), use the event stream tools:
+When the agent does not know the plan IDs up front (plans are created while the session runs), use the event-stream actions:
 
-| Tool | Purpose |
+| Action | Purpose |
 | --- | --- |
-| `list_plan_events(cursor?, scope?, taskId?)` | Pull approval / execution events of every plan within your permissions by cursor (pull mode). `scope=task` (default) shows only the current task, `scope=user` shows all plans of the user |
-| `await_plan_events(cursor?, scope?, taskId?, timeoutSeconds?)` | Block until any new event appears within the scope; returns the same structure plus `timedOut` |
+| `plan(action="events", cursor?, scope?, taskId?)` | Pull approval / execution events of every plan within your permissions by cursor (pull mode). `scope=task` (default) shows only the current task, `scope=user` shows all plans of the user |
+| `plan(action="await_events", cursor?, scope?, taskId?, waitSeconds?)` | Block until any new event appears within the scope; returns the same structure plus `timedOut` |
 
-`scope=task` requires a `taskId` — the same value passed to `create_plan(taskId?, taskTitle?)`. This keeps concurrent conversations of the same user from seeing each other's plans.
+`scope=task` requires a `taskId` — the same value passed to `plan(action="create")` (`taskId` / `taskTitle`). This keeps concurrent conversations of the same user from seeing each other's plans.
 
-The typical loop is `list_plan_events` → handle events → `await_plan_events(nextCursor)` → back to `list_plan_events`. Both tools return a `nextCursor` that is passed back verbatim; `timedOut=true` is not an error — just call again immediately.
+The typical loop is `events` → handle events → `await_events(nextCursor)` → back to `events`. Both actions return a `nextCursor` that is passed back verbatim; `timedOut=true` is not an error — just call again immediately.
 
 ::: tip The approval page groups plans by task
 The Kuboard approval page groups the plans of one task into a single task card showing the pending count, the earliest expiry and conflict hints, and supports approving them in batch. Historical plans without a `taskId` fall into the "ungrouped" bucket.
@@ -185,14 +189,14 @@ Every plan and step carries a danger level:
 
 | Level | Meaning |
 |---|---|
-| `LOW` | Read operations / single-resource restart or image change |
-| `MEDIUM` | apply / patch / single-resource delete |
-| `HIGH` | High-risk operations such as bulk deletion |
+| `LOW` | Read-only tools / revoking an alert silence |
+| `MEDIUM` | apply / patch / single-resource delete / restart / scale / rollback |
+| `HIGH` | Bulk deletion, node drain, Pod eviction, running arbitrary commands in a container |
 
 The danger level only affects how prominent the hint is in the approval UI (`LOW` blue / `MEDIUM` yellow / `HIGH` red); it **does not decide whether approval is mandatory**.
 
 ::: warning Whether approval is mandatory is decoupled from the danger level
-The criterion is the **write-operation whitelist**: every MCP tool that performs a persistent write to the cluster is on that whitelist and must go through approval, regardless of its danger level — an operation marked `LOW` cannot bypass approval. See [danger level mechanism](./danger-levels). For the approval switch see [server configuration](./server-config).
+The criterion is the **write-operation whitelist**: every MCP tool that performs a persistent write to the cluster is on that whitelist and must go through plan approval, regardless of its danger level — an operation marked `LOW` cannot bypass approval. Write tools never appear in the tool list, and **there is no switch to turn approval off**; whether a plan is auto-approved is decided by the "Agent approval policy" (auto-approve rules / shadow mode, off by default). See [danger level mechanism](./danger-levels) and [server configuration](./server-config).
 :::
 
 ## Related Pages

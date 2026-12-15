@@ -24,13 +24,12 @@ Levels are assigned when the tools are registered: read tools default to LOW, wr
 
 | Danger level | Tools |
 |---|---|
-| LOW | Read tools: `list_clusters` / `list_k8s` / `get_k8s` / `get_pod` / Prometheus queries, etc. |
-| LOW | `restart_workload` / `scale_workload` / `rollback_workload` |
-| MEDIUM | `apply_k8s` / `patch_k8s` / `delete_k8s` |
-| HIGH | `delete_k8s_collection` / `drain_node` / `evict_pod` |
+| LOW | Read tools: `list_clusters` / `list_k8s` / `get_k8s` / `get_pod_logs` / Prometheus queries, etc.; the write tool `silence_delete` |
+| MEDIUM | `apply_k8s` / `patch_k8s` / `delete_k8s` / `restart_workload` / `scale_workload` / `rollback_workload` / `run_debug_pod` / `silence_create` |
+| HIGH | `delete_k8s_collection` / `drain_node` / `evict_pod` / `exec_pod_change` |
 
 ::: warning LOW-labeled tools can still be write operations
-The 3 CD write tools such as `restart_workload` are labeled LOW but are real write operations. **Whether approval is required is decided by the write-tool whitelist, not the danger level** — a LOW label does not let you bypass approval. See the next section.
+`silence_delete` is labeled LOW but is a real write operation. **Whether approval is required is decided by the write-tool whitelist, not the danger level** — a LOW label does not let you bypass approval. See the next section.
 :::
 
 ## From Confirm Token to Approval Gate
@@ -52,15 +51,17 @@ The confirm token was "the agent's self-confirmation"; the approval token is "th
 
 ## Danger Levels and the Approval Gate
 
-Whether approval is mandatory is decided by the **Force Agent Change Approval** switch (enabled by default, see [Server configuration](./server-config)) together with a **write-tool whitelist**. When enabled, the 9 write tools on the whitelist are completely invisible to the agent and cannot be called directly — they can only be executed through the plan flow; even if the agent bypasses enumeration and calls them directly, the call is rejected at call time.
+Whether approval is mandatory is decided by a **write-tool whitelist**, independent of any switch: the 13 write tools on the whitelist are completely invisible to the agent and cannot be called directly (they are never registered with the MCP Server) — they can only be executed through the plan flow; even if the agent bypasses enumeration and calls them directly, the call is rejected at call time. Whether a plan is auto-approved is decided by the "Agent approval policy" (off by default).
 
 ```json
 ["apply_k8s", "patch_k8s", "delete_k8s", "delete_k8s_collection",
  "drain_node", "evict_pod",
- "restart_workload", "scale_workload", "rollback_workload"]
+ "restart_workload", "scale_workload", "rollback_workload",
+ "exec_pod_change", "run_debug_pod",
+ "silence_create", "silence_delete"]
 ```
 
-**Danger level and whether approval is required are fully decoupled**: the criterion is the whitelist, not the danger level. `restart_workload` is labeled LOW but is still on the list and still requires approval.
+**Danger level and whether approval is required are fully decoupled**: the criterion is the whitelist, not the danger level. `silence_delete` is labeled LOW but is still on the list and still requires approval.
 
 ## The Role of Danger Levels in Approval and Audit
 
@@ -82,7 +83,7 @@ Monitoring metrics carry a danger-level label, so you can directly answer "how m
 
 ## Common Misconceptions
 
-1. **"A LOW label lets you bypass approval"** — Wrong. Approval looks at the whitelist, not the danger level; LOW write tools such as `restart_workload` are still blocked.
+1. **"A LOW label lets you bypass approval"** — Wrong. Approval looks at the whitelist, not the danger level; LOW write tools such as `silence_delete` are still blocked.
 2. **"confirmToken is still in use"** — Wrong. It has been fully replaced by Agent Change Approval; the token parameter sent by old clients is only a backward-compatibility shell and takes part in no validation.
 3. **"The danger level only affects the hint"** — True as far as "whether approval is required" goes, but it also decides the emphasis strength on the approval screen.
 4. **"A plan's level is the average of its steps"** — It is the **highest** value, not the average.
@@ -90,6 +91,6 @@ Monitoring metrics carry a danger-level label, so you can directly answer "how m
 ## Related Pages
 
 - [MCP integration overview](./index) — entry to "Agent Change Approval"
-- [Server configuration](./server-config) — the Force Agent Change Approval switch and other settings
+- [Server configuration](./server-config) — tool switches, data sources and other settings
 - [MCP tools](./tools) — the full tool list and write-operation whitelist
 - [Agent Change Approval Flow](./approval-flow) — the full submit → approve → execute flow

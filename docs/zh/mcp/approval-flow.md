@@ -14,9 +14,9 @@ description: Kuboard MCP 的 Agent 变更审批流程（Approval Flow）：智�
 
 ```mermaid
 flowchart LR
-    A["CREATED<br/>智能体追加步骤"] -->|finalize_plan| B["PENDING<br/>等待人工审批"]
+    A["CREATED<br/>智能体追加步骤"] -->|plan finalize| B["PENDING<br/>等待人工审批"]
     B -->|批准| C["APPROVED<br/>签发一次性令牌"]
-    C -->|apply_plan_after_approval| D["APPLYING<br/>逐步执行"]
+    C -->|plan apply| D["APPLYING<br/>逐步执行"]
     D --> E["APPLIED<br/>全部成功"]
     D --> F["PARTIAL_APPLIED<br/>部分成功，不可续 apply"]
     D --> G["FAILED<br/>首个步骤即失败"]
@@ -30,21 +30,25 @@ flowchart LR
 
 ## 阶段一：智能体提出计划
 
-智能体用 3 个工具构建并提交计划：
+智能体用 `plan` 工具的 3 个动作构建并提交计划：
 
-1. **`create_plan(description)`** 创建空计划。`description` 是给审批者看的操作目的（如「恢复 nginx 部署并开放端口」），显示在审批界面顶部。
-2. **`append_step_to_plan(planId, tool, args, description)`** 把每个要变更的对象追加为计划的一个步骤。追加前会先做 **dry-run 预演**：
+1. **`plan(action="create", description=…)`** 创建空计划。`description` 是给审批者看的操作目的（如「恢复 nginx 部署并开放端口」），显示在审批界面顶部；可同时传 `taskId` / `taskTitle` 把同一任务的多个计划归组。
+2. **`plan(action="append", planId=…, tool=…, args=…, description=…)`** 把每个要变更的对象追加为计划的一个步骤。追加前会先做 **dry-run 预演**：
    - 预演通过 → 步骤进入计划；
    - 集群不支持 dry-run（Kubernetes 1.15~1.17）→ 降级通过；
    - 预演失败 → 步骤被拒绝，智能体需要修复参数后重试、或放弃该对象。
-3. **`finalize_plan(planId)`** 提交计划，让它出现在审批页面。提交后不能再追加步骤；空计划不允许提交。
+
+   不确定某个写工具要哪些参数时，先调 `plan(action="describe_step", tool=…)` 取它的参数契约——写工具不在工具列表里，这是唯一的查看方式。
+3. **`plan(action="finalize", planId=…)`** 提交计划，让它出现在审批页面。提交后不能再追加步骤；空计划不允许提交。
 
 可追加的工具是**写操作白名单**（也是「是否强制审批」的判据）：
 
 ```json
 ["apply_k8s", "patch_k8s", "delete_k8s", "delete_k8s_collection",
  "drain_node", "evict_pod",
- "restart_workload", "scale_workload", "rollback_workload"]
+ "restart_workload", "scale_workload", "rollback_workload",
+ "exec_pod_change", "run_debug_pod",
+ "silence_create", "silence_delete"]
 ```
 
 ::: tip 一个计划 = 一个操作意图
@@ -69,13 +73,13 @@ flowchart LR
 
 审批完成后，结果会自动回传给正在等待的智能体，**无需你手工复制令牌**：
 
-- 智能体用 **`await_plan_result(planId, timeoutSeconds?, sinceSeq?)`** 阻塞等待你的审批结果。默认等待 25 秒，最多可等 1800 秒。
+- 智能体用 **`plan(action="await", planId=…, waitSeconds=1800, sinceSeq=…)`** 阻塞等待你的审批结果。等待是事件驱动的：审批一发生就立刻返回，所以建议一次给足（上限 1800 秒）；续等时把上一次返回的 `latestSeq` 原样传给 `sinceSeq`。
 - 每次返回都带一个 **`nextAction`**，告诉智能体下一步该做什么：
 
 | `nextAction` 类型 | 出现时机 | 智能体应做 |
 | --- | --- | --- |
-| `loop` | 仍在等待审批 / 执行中 | 立即再次调用 `await_plan_result` 继续等 |
-| `call_tool` | 已批准 | 调用 `nextAction` 指定的下一步工具 |
+| `loop` | 仍在等待审批 / 执行中 | 立即再次调用 `plan(action="await")` 继续等（带 `sinceSeq`） |
+| `call_tool` | 已批准 | 调用 `nextAction` 指定的下一步（通常是 `plan(action="apply")`） |
 | `stop` | 已到终态 | 汇报结果后结束 |
 
 等待超时（`timedOut=true`）不是错误，智能体应继续等待而不是来问你。同时等待的调用有配额上限（每个用户 2 个、全局 32 个），超限时立即返回「忙」，不占用请求线程。
@@ -93,7 +97,7 @@ flowchart LR
 | 仅持有者可用 | 只有计划所属用户能凭它执行 |
 | 重复查看幂等 | 再次批准不会签发新令牌，返回原令牌 |
 
-智能体收到批准结果后，用 **`apply_plan_after_approval(planId)`** 继续执行。令牌可以省略——服务端会自动读取该计划已审批的令牌。若管理员关闭了「审批通过后自动继续」开关，则必须由你从界面复制令牌，再调用 `apply_plan(planId, approvalToken)`。
+智能体收到批准结果后，用 **`plan(action="apply", planId=…)`** 继续执行。令牌可以省略——服务端会自动读取该计划已签发、且仍有效的令牌；`plan(action="status", planId=…)` 也会把令牌一起返回。
 
 ::: warning 令牌等于写入授权
 令牌等同于对集群写入的授权凭证，不要泄露给计划持有者之外的任何人；15 分钟内不用就过期，过期后需重新审批。
@@ -132,7 +136,7 @@ apply 中途失败或进程中断时，未执行的步骤不会自动重试，�
 **智能体侧**
 
 - 执行调用返回计划终态与 `applied` / `failed` / `skipped` 统计，以及每个步骤的状态与错误信息；
-- `get_plan_approve_status` 用于执行前核对哪些对象获批 / 被跳过。
+- `plan(action="status", planId=…)` 用于执行前核对哪些对象获批 / 被跳过。
 
 **用户侧（UI）**
 
@@ -146,25 +150,25 @@ apply 中途失败或进程中断时，未执行的步骤不会自动重试，�
 
 ### 批量等待（已知 planId）
 
-智能体已经拿到一批 planId 时，用 **`await_plan_results(planIds, cursor?, timeoutSeconds?, waitFor?)`** 一次等待 1~20 个计划：
+智能体已经拿到一批 planId 时，用 **`plan(action="await_batch", planIds=[…])`** 一次等待 1~20 个计划：
 
 - 其中**任意一个**获批或进入终态就立即返回，不必等全部计划（谁先批先干谁）；
-- 整批只占 **1 个**等待者配额（与单个 `await_plan_result` 共享同一个配额池，不会因为批量而多占）；
-- 返回体带 `nextActions` 数组，按顺序执行即可：已获批的计划调 `apply_plan_after_approval`，仍有未决计划则按 `loop` 动作的 arguments 立即再调本工具，全部终态则 `stop`；
+- 整批只占 **1 个**等待者配额（与单个 `plan(action="await")` 共享同一个配额池，不会因为批量而多占）；
+- 返回体带 `nextActions` 数组，按顺序执行即可：已获批的计划调 `plan(action="apply")`，仍有未决计划则按 `loop` 动作的 arguments 立即再调本工具，全部终态则 `stop`；
 - 任一 planId 不存在或不属于当前用户时**整体拒绝**，不会返回部分信息。
 
 ### 任务分组（不预枚举 planId）
 
-如果智能体事先不知道计划 ID（计划是运行中才新建的），用事件流工具：
+如果智能体事先不知道计划 ID（计划是运行中才新建的），用事件流动作：
 
-| 工具 | 作用 |
+| 动作 | 作用 |
 | --- | --- |
-| `list_plan_events(cursor?, scope?, taskId?)` | 按游标拉取权限范围内所有计划的审批 / 执行事件（pull 模式）。`scope=task`（默认）只看本任务，`scope=user` 看该用户全部计划 |
-| `await_plan_events(cursor?, scope?, taskId?, timeoutSeconds?)` | 阻塞等待「作用域内出现任意新事件」，返回结构同上并带 `timedOut` |
+| `plan(action="events", cursor?, scope?, taskId?)` | 按游标拉取权限范围内所有计划的审批 / 执行事件（pull 模式）。`scope=task`（默认）只看本任务，`scope=user` 看该用户全部计划 |
+| `plan(action="await_events", cursor?, scope?, taskId?, waitSeconds?)` | 阻塞等待「作用域内出现任意新事件」，返回结构同上并带 `timedOut` |
 
-`scope=task` 时需要传 `taskId` —— 它就是 `create_plan` 时传入的同一个值（`create_plan(taskId?, taskTitle?)`）。这样同一用户的多条对话不会互相看到对方的计划。
+`scope=task` 时需要传 `taskId` —— 它就是 `plan(action="create")` 时传入的同一个值（`taskId` / `taskTitle`）。这样同一用户的多条对话不会互相看到对方的计划。
 
-典型循环是 `list_plan_events` → 处理事件 → `await_plan_events(nextCursor)` → 回到 `list_plan_events`。两个工具都返回 `nextCursor`，原样回传即可；`timedOut=true` 不是错误，立即再调一次。
+典型循环是 `events` → 处理事件 → `await_events(nextCursor)` → 回到 `events`。两个动作都返回 `nextCursor`，原样回传即可；`timedOut=true` 不是错误，立即再调一次。
 
 ::: tip 审批页面按任务分组
 Kuboard 的审批页面会按 `taskId` 把同一任务的多个计划聚成一张任务卡，显示待批数量、最早过期时间与冲突提示，并支持批量批准。历史计划未声明 `taskId` 时归入「未分组」。
@@ -185,14 +189,14 @@ Kuboard 的审批页面会按 `taskId` 把同一任务的多个计划聚成一�
 
 | 级别 | 含义 |
 |---|---|
-| `LOW` | 读取类 / 单资源重启镜像 |
-| `MEDIUM` | apply / patch / 单资源 delete |
-| `HIGH` | 批量删除等高危操作 |
+| `LOW` | 读取类工具 / 撤销告警静默 |
+| `MEDIUM` | apply / patch / 单资源 delete / 重启 / 扩缩容 / 回滚 |
+| `HIGH` | 批量删除、节点排水、Pod 驱逐、在容器内执行任意命令 |
 
 危险度只影响审批界面的提示强度（`LOW` 蓝 / `MEDIUM` 黄 / `HIGH` 红高亮），**不决定是否强制审批**。
 
 ::: warning 是否强制审批与危险度解耦
-判据是**写操作白名单**：凡是会向集群发起持久化写入的 MCP 工具都在白名单中、都必须走审批，与它标注的危险度无关——不能因为某个操作标了 `LOW` 就绕过审批。详见 [危险级别机制](./danger-levels)。强制审批开关见 [服务端配置](./server-config)。
+判据是**写操作白名单**：凡是会向集群发起持久化写入的 MCP 工具都在白名单中、都必须走计划审批，与它标注的危险度无关——不能因为某个操作标了 `LOW` 就绕过审批。写工具恒不出现在工具列表里，**没有可以关掉审批的开关**；是否自动批准由「Agent 审批策略」（自动批准规则 / 影子模式，默认关闭）决定。详见 [危险级别机制](./danger-levels) 与 [服务端配置](./server-config)。
 :::
 
 ## 相关页面

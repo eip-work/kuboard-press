@@ -36,30 +36,20 @@ The settings page shows the current MCP address (in the format "your Kuboard acc
 
 The MCP endpoint authenticates with the same **Access Key** as Kuboard. Clients carry `Authorization: Bearer <AK>.<SK>` or `Kb-Access-Key: <AK>.<SK>` in the request header. Access keys are created under **user menu (top-right) → Access Keys**; the snippet generated when copying the MCP configuration fills in this header automatically.
 
-## Mandatory Approval for Agent Write Operations
+## Approval for Agent Write Operations
 
-| Setting | Default |
+Write tools never appear in the agent's available tools: every write operation must first be submitted as a change plan (`plan`) and only takes effect on the cluster after you approve it in the Kuboard UI. This behaviour is fixed — **there is no switch to turn approval off**.
+
+Whether a plan is **auto-approved** is decided elsewhere: **System Configuration → Agent approval policy** (off by default).
+
+| Agent approval policy | Behavior |
 |---|---|
-| Force agent change approval | `true` (production-safe default) |
-
-**Enabled (default)**: write operations by agents (`apply_k8s` / `delete_k8s` / `drain_node` / `evict_pod`, etc.) are first staged as a change plan, and only take effect on the cluster after you approve each one in the Kuboard UI. **Disabled**: write calls execute directly and immediately, and a red warning banner appears on the page.
-
-::: danger
-Disabling "Force agent change approval" means giving up the human review of AI write operations; it is not recommended to disable it in production. For the full flow, see [Change Approval Flow](./approval-flow) and [Dangerous Operations and Confirmation Tokens](./danger-levels).
-:::
-
-### Auto-Continue After Approval
-
-| Setting | Default |
-|---|---|
-| Auto-continue after approval | `true` (enabled by default) |
-
-**Enabled (default)**: once you approve, the one-time approval token (approval token) is returned to the agent together with the approval result, and the agent continues execution on its own — you never have to copy and paste the token.
-
-**Disabled**: the approval result is still returned, but **without the token**. The agent must then wait for you to copy the token from the UI and pass it in explicitly.
+| Off (default) | Every plan waits for manual approval |
+| On (auto-approve rules) | Steps matching a rule are approved automatically, the rest still wait; **`HIGH` danger is never auto-approved** |
+| Shadow mode (SHADOW) | Evaluates rules without changing state, for checking rule hits before rollout |
 
 ::: warning Approval itself always requires you
-This switch only controls whether the token is returned to the agent; it **does not affect the approval step itself**. Approving, rejecting, rolling back, and deleting plans always require a browser session — an agent using an access key is rejected, otherwise an agent could approve its own plan. Turning this switch off adds a manual copy step; it does not turn approval off.
+Approving, rejecting, rolling back, and deleting plans always require a **browser session** — an agent using an access key is rejected, otherwise an agent could approve its own plan. Read-only queries are not affected.
 :::
 
 ## Transport & Limits
@@ -102,7 +92,7 @@ The settings in this section control the Prometheus metrics query tools exposed 
 
 ### Master Switch
 
-On by default. When disabled, the tools still appear in the tool list, but calling them directly returns `PROM_NOT_FOUND`, and service discovery and per-query RBAC checks are skipped.
+Off by default. When enabled, the `prometheus_*` tools only appear in the tool list if at least one reachable cluster resolves a Prometheus; when disabled or unresolvable they do not appear — avoiding handing the agent a set of tools whose calls must fail. Takes effect immediately after saving.
 
 ### Query Limits and Authorization
 
@@ -111,7 +101,8 @@ On by default. When disabled, the tools still appear in the tool list, but calli
 | Max series per instant query | 10000 | 1 ~ 1,000,000 |
 | Max points per range query | 100000 | 1 ~ 10,000,000 |
 | Query timeout | 30 s | 1 ~ 600 |
-| Per-query RBAC | On | Switch |
+
+Per-query RBAC is always on (each resource touched by a query is checked individually) and has no off switch.
 
 ### Aggregate Query Policy
 
@@ -123,10 +114,7 @@ Three policies for "filter + aggregate" PromQL (e.g. `sum`, `avg`, `count`, `top
 | Allow with per-dimension scope check (recommended, default) | After aggregation, union-set RBAC check per dimension |
 | Allow but force cluster scope | Forces cluster-scope permission after aggregation |
 
-Two companion numeric settings:
-
-- **Aggregate query rate multiplier**: an aggregate query consumes this many times the rate-limit quota in one call; default 5×;
-- **Aggregate query max scope expansion**: the maximum number of namespace/node dimensions a single aggregate query may expand to; default 100, preventing one broad aggregate query from scanning the whole cluster beyond its authorization.
+One companion numeric setting: **aggregate query max scope expansion**, the maximum number of namespace/node dimensions a single aggregate query may expand to; default 100, preventing one broad aggregate query from scanning the whole cluster beyond its authorization. The aggregate query rate multiplier is fixed at 5× (one aggregate query consumes five normal queries' quota) and has no configuration entry.
 
 ### Per-cluster Prometheus Service Discovery
 

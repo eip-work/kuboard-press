@@ -75,8 +75,8 @@ Use kuboard mcp to query which clusters and workloads are available
 
 To keep agents from misoperating or overstepping, Kuboard enforces **mandatory approval for all write operations** by default — an agent can only submit a change plan, and the cluster is actually modified only after you confirm it.
 
-::: warning Disabling mandatory approval
-You can turn off the "Force agent change approval" switch in the MCP Server settings, but this is not recommended for production environments.
+::: warning There is no switch to turn write approval off
+Write tools never appear in the agent's tool list; every write must be submitted as a change plan and only runs after you confirm it. Whether a plan is **auto-approved** is decided by a separate setting, the "Agent approval policy" (auto-approve rules / shadow mode, off by default); keep it off in production and approve each plan by hand.
 :::
 
 ### How It Works
@@ -134,7 +134,7 @@ Once configured, the `mcp` field in `opencode.json` looks like this:
 ## More in this section
 
 - [Server Configuration](./server-config) — every MCP Server setting: master switch, transport endpoints, rate limits, CORS, Prometheus data source
-- [Tool Reference](./tools) — names, key parameters, and purposes of all 34 MCP tools
+- [Tool Reference](./tools) — names, key parameters, and purposes of all 28 available MCP tools and the 13 write tools
 - [Approval Flow](./approval-flow) — the complete flow of a change plan from submission and approval to execution, plus the one-time token rules
 - [Danger Levels](./danger-levels) — tool danger levels (LOW / MEDIUM / HIGH) and the control strength at each tier
 - [Built-in Prompts](./prompts) — the preset prompt templates (diagnose Pods, generate Deployment YAML, clean up orphaned PVCs) and how they are triggered

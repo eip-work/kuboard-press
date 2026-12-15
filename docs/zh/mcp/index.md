@@ -75,8 +75,8 @@ description: 通过 Kuboard MCP 让 AI 智能体直接操作 Kubernetes 集群�
 
 为避免智能体误操作或越权，Kuboard 对**所有写入操作**默认强制审批 —— 智能体只能提交变更计划，经你确认后集群才会被真正修改。
 
-::: warning 关闭强制审批
-可在 MCP Server 设置中关闭「Agent 操作强制审批」开关，但不推荐用于生产环境。
+::: warning 写操作没有「关掉审批」的开关
+写工具不会出现在智能体的工具列表里，所有写入都必须提交为变更计划，经你确认后才会执行。是否**自动批准**由另一处设置「Agent 审批策略」（自动批准规则 / 影子模式，默认关闭）决定；生产环境建议保持关闭，逐条人工审批。
 :::
 
 ### 它是如何工作的
@@ -134,7 +134,7 @@ description: 通过 Kuboard MCP 让 AI 智能体直接操作 Kubernetes 集群�
 ## 本分组其他页面
 
 - [服务端配置](./server-config) —— MCP Server 全部设置项：总开关、传输端点、限流、CORS、Prometheus 数据源
-- [工具清单](./tools) —— 全部 34 个 MCP 工具的名称、关键参数与用途
+- [工具清单](./tools) —— 全部 28 个可用 MCP 工具与 13 个写工具的名称、关键参数与用途
 - [审批流程](./approval-flow) —— 变更计划从提交、审批到执行的完整流程与一次性令牌规则
 - [危险级别](./danger-levels) —— 工具危险分级（LOW / MEDIUM / HIGH）与各层管控强度
 - [内置 Prompt](./prompts) —— 预置提示词模板（诊断 Pod、生成 Deployment YAML、清理孤儿 PVC）及触发方式

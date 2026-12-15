@@ -24,13 +24,12 @@ description: Kuboard MCP 工具的危险级别机制：LOW / MEDIUM / HIGH 三�
 
 | 危险等级 | 工具 |
 |---|---|
-| LOW | 读工具：`list_clusters` / `list_k8s` / `get_k8s` / `get_pod` / Prometheus 查询 等 |
-| LOW | `restart_workload` / `scale_workload` / `rollback_workload` |
-| MEDIUM | `apply_k8s` / `patch_k8s` / `delete_k8s` |
-| HIGH | `delete_k8s_collection` / `drain_node` / `evict_pod` |
+| LOW | 读工具：`list_clusters` / `list_k8s` / `get_k8s` / `get_pod_logs` / Prometheus 查询 等；写工具 `silence_delete` |
+| MEDIUM | `apply_k8s` / `patch_k8s` / `delete_k8s` / `restart_workload` / `scale_workload` / `rollback_workload` / `run_debug_pod` / `silence_create` |
+| HIGH | `delete_k8s_collection` / `drain_node` / `evict_pod` / `exec_pod_change` |
 
 ::: warning 标 LOW 的也可能是写操作
-`restart_workload` 等 3 个 CD 写工具虽然标了 LOW，但确实是写入操作。**是否走审批认的是写工具白名单，不认危险度**——不能因为标了 LOW 就绕过审批。详见下节。
+`silence_delete` 虽然标了 LOW，但确实是写入操作。**是否走审批认的是写工具白名单，不认危险度**——不能因为标了 LOW 就绕过审批。详见下节。
 :::
 
 ## 管控演进：从 confirmToken 到审批门
@@ -52,15 +51,17 @@ confirm token 是「智能体的自我确认」，approval token 是「你人工
 
 ## 危险度与审批门的关系
 
-是否强制审批由「Agent 操作强制审批」开关（默认开启，见 [服务端配置](./server-config)）和一张**写工具白名单**共同决定。开启后，白名单里的 9 个写工具对智能体完全不可见、不可直接调用，只能通过计划流程执行；即使智能体绕过枚举直接发起调用，也会在调用阶段被拒绝。
+是否强制审批由一张**写工具白名单**决定，与任何开关无关：白名单里的 13 个写工具对智能体完全不可见、不可直接调用（它们从不注册到 MCP Server），只能通过计划流程执行；即使智能体绕过枚举直接发起调用，也会在调用阶段被拒绝。是否自动批准由「Agent 审批策略」（默认关闭）决定。
 
 ```json
 ["apply_k8s", "patch_k8s", "delete_k8s", "delete_k8s_collection",
  "drain_node", "evict_pod",
- "restart_workload", "scale_workload", "rollback_workload"]
+ "restart_workload", "scale_workload", "rollback_workload",
+ "exec_pod_change", "run_debug_pod",
+ "silence_create", "silence_delete"]
 ```
 
-**危险度与是否审批完全解耦**：判定标准是白名单，不是危险度。`restart_workload` 虽标 LOW，一样在名单里、一样必须审批。
+**危险度与是否审批完全解耦**：判定标准是白名单，不是危险度。`silence_delete` 虽标 LOW，一样在名单里、一样必须审批。
 
 ## 危险度在审批与审计中的角色
 
@@ -82,7 +83,7 @@ confirm token 是「智能体的自我确认」，approval token 是「你人工
 
 ## 常见误区
 
-1. **「标了 LOW 就能绕过审批」**——错。审批看白名单不看危险度，`restart_workload` 等 LOW 写工具照样被拦。
+1. **「标了 LOW 就能绕过审批」**——错。审批看白名单不看危险度，`silence_delete` 等 LOW 写工具照样被拦。
 2. **「confirmToken 还在用」**——错。已被变更审批整体取代，旧客户端传来的令牌参数只是向后兼容的空壳，不参与任何校验。
 3. **「危险度只影响提示」**——在「要不要审批」这一点上正确，但它同时决定审批界面的提示强度。
 4. **「计划取平均危险度」**——取**最高值**而非平均值。
@@ -90,6 +91,6 @@ confirm token 是「智能体的自我确认」，approval token 是「你人工
 ## 相关页面
 
 - [MCP 接入总览](./index) —— 「Agent 变更审批」入口
-- [服务端配置](./server-config) —— 强制审批开关等配置
+- [服务端配置](./server-config) —— 工具开关与数据源等配置
 - [MCP 工具清单](./tools) —— 全套工具与写操作白名单
 - [变更审批流程](./approval-flow) —— 提交 → 审批 → 执行全流程
