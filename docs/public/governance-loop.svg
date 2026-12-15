@@ -1,67 +1,140 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="330" viewBox="0 0 960 330" role="img" aria-labelledby="gl-title gl-desc">
-  <title id="gl-title">Kuboard 可治理闭环</title>
-  <desc id="gl-desc">主流程：提议 → 审批 → 执行 → 审计；回滚为虚线异常分支；审计后复盘并调整审批策略，策略回流到下一次审批，形成闭环</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="500" viewBox="0 0 1080 500" role="img" aria-labelledby="gl-title gl-desc">
+  <title id="gl-title">Agent 的读写边界</title>
+ <desc id="gl-desc">Agent 在用户的权限范围内工作，读写都经过 Kuboard：读先校验权限（与用户相同），再由 Kuboard 把结果整理好交给 Agent（表格、关键字段、分页、不重复）；写先过权限校验、禁写与版本、格式校验、试运行四道自动闸门，再默认交由人工审批（低危步骤可按策略自动放行），最后由 Kuboard 执行；执行与审批结果都留在 Kuboard 的审计与报表里，并可据此调整自动审批策略</desc>
   <defs>
     <marker id="gl-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#007af5"/>
+    </marker>
+    <marker id="gl-arrow-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0f9d58"/>
     </marker>
     <linearGradient id="gl-boxbg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff"/>
       <stop offset="1" stop-color="#f2f7ff"/>
     </linearGradient>
+    <linearGradient id="gl-gatebg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffdf7"/>
+      <stop offset="1" stop-color="#fff3e0"/>
+    </linearGradient>
+    <linearGradient id="gl-gatesbg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eef4ff"/>
+    </linearGradient>
+    <linearGradient id="gl-optbg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f1faf4"/>
+    </linearGradient>
+    <linearGradient id="gl-kbbg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfdff"/>
+      <stop offset="1" stop-color="#f4f8ff"/>
+    </linearGradient>
   </defs>
   <style>
+    .gl-scope { fill: none; stroke: #8fb4e8; stroke-width: 2; stroke-dasharray: 7 6; }
+    .gl-kb { fill: url(#gl-kbbg); stroke: #3b6fd4; stroke-width: 2.5; }
     .gl-n { fill: url(#gl-boxbg); stroke: #007af5; stroke-width: 2; }
-    .gl-d { fill: url(#gl-boxbg); stroke: #007af5; stroke-width: 2; stroke-dasharray: 6 5; }
-    .gl-t { font: 600 21px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #0f2a52; }
-    .gl-s { font: 400 13px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #5b7ba6; }
+    .gl-gates { fill: url(#gl-gatesbg); stroke: #8fb4e8; stroke-width: 2; stroke-dasharray: 6 5; }
+    .gl-chip { fill: #ffffff; stroke: #cfe0f8; stroke-width: 1.5; }
+    .gl-chip-g { fill: url(#gl-optbg); stroke: #cfe8d8; stroke-width: 1.5; }
+    .gl-gate { fill: url(#gl-gatebg); stroke: #e6a23c; stroke-width: 2; }
+    .gl-aux { fill: #ffffff; stroke: #cfe0f8; stroke-width: 1.5; }
+    .gl-t { font: 600 17px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #0f2a52; }
+    .gl-t2 { font: 600 15px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #0f2a52; }
+    .gl-kb-t { font: 700 18px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #1f4fae; }
+    .gl-chip-t { font: 500 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #24466f; }
+    .gl-s { font: 400 11px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #5b7ba6; }
+    .gl-s2 { font: 400 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #5b7ba6; }
+    .gl-cap { font: 500 13px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #5b7ba6; }
+    .gl-sec-r { font: 500 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #0f9d58; }
+    .gl-sec-w { font: 500 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #007af5; }
     .gl-a { stroke: #007af5; stroke-width: 2.5; fill: none; }
-    .gl-ad { stroke: #007af5; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
-    .gl-lbl { font: 500 14px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #007af5; }
+    .gl-ag { stroke: #0f9d58; stroke-width: 2.5; fill: none; }
+    .gl-note { font: 400 11px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #b0741a; }
+    .gl-div { stroke: #cfe0f8; stroke-width: 1.5; }
   </style>
 
-  <!-- ===== 第一行：主流程 ===== -->
-  <rect class="gl-n" x="20" y="40" width="160" height="76" rx="14"/>
-  <text class="gl-t" x="100" y="72" text-anchor="middle">提议</text>
-  <text class="gl-s" x="100" y="97" text-anchor="middle">逐步追加 · dry-run</text>
+  <!-- ===== 左：用户的权限范围（Agent 在里面，就是「同一个身份」） ===== -->
+  <text class="gl-cap" x="146" y="84" text-anchor="middle">用户的权限范围</text>
+  <rect class="gl-scope" x="24" y="96" width="244" height="256" rx="18"/>
 
-  <rect class="gl-n" x="210" y="40" width="160" height="76" rx="14"/>
-  <text class="gl-t" x="290" y="72" text-anchor="middle">审批</text>
-  <text class="gl-s" x="290" y="97" text-anchor="middle">全部 / 部分 · 危险度</text>
+  <rect class="gl-n" x="48" y="120" width="196" height="56" rx="12"/>
+  <text class="gl-t" x="146" y="155" text-anchor="middle">用户</text>
 
-  <rect class="gl-n" x="400" y="40" width="160" height="76" rx="14"/>
-  <text class="gl-t" x="480" y="72" text-anchor="middle">执行</text>
-  <text class="gl-s" x="480" y="97" text-anchor="middle">一次性令牌</text>
+  <rect class="gl-n" x="48" y="272" width="196" height="56" rx="12"/>
+  <text class="gl-t" x="146" y="307" text-anchor="middle">Agent</text>
 
-  <rect class="gl-n" x="590" y="40" width="160" height="76" rx="14"/>
-  <text class="gl-t" x="670" y="72" text-anchor="middle">审计</text>
-  <text class="gl-s" x="670" y="97" text-anchor="middle">会话 / 凭证归因</text>
+  <text class="gl-s2" x="146" y="228" text-anchor="middle">同一个身份 · 同一套权限</text>
 
-  <line class="gl-a" x1="182" y1="78" x2="206" y2="78" marker-end="url(#gl-arrow)"/>
-  <line class="gl-a" x1="372" y1="78" x2="396" y2="78" marker-end="url(#gl-arrow)"/>
-  <line class="gl-a" x1="562" y1="78" x2="586" y2="78" marker-end="url(#gl-arrow)"/>
+  <!-- ===== 中：Kuboard ===== -->
+  <rect class="gl-kb" x="300" y="52" width="540" height="420" rx="20"/>
+  <text class="gl-kb-t" x="320" y="84">Kuboard</text>
 
-  <!-- ===== 第二行：回滚（虚线异常分支） + 复盘 → 调整审批策略 ===== -->
-  <rect class="gl-d" x="400" y="170" width="160" height="70" rx="14"/>
-  <text class="gl-t" x="480" y="200" text-anchor="middle">回滚</text>
-  <text class="gl-s" x="480" y="223" text-anchor="middle">执行前快照 · 异常分支</text>
+  <!-- 读：先校验权限，再由 Kuboard 把结果整理好交给 Agent -->
+  <text class="gl-sec-r" x="320" y="112">读：先校验权限，再把结果整理好交给 Agent</text>
 
-  <rect class="gl-n" x="590" y="170" width="160" height="70" rx="14"/>
-  <text class="gl-t" x="670" y="200" text-anchor="middle">复盘</text>
-  <text class="gl-s" x="670" y="223" text-anchor="middle">执行前 / 后快照对比</text>
+  <rect class="gl-chip" x="316" y="126" width="92" height="44" rx="10"/>
+  <text class="gl-chip-t" x="362" y="152" text-anchor="middle">权限校验</text>
 
-  <rect class="gl-n" x="780" y="170" width="160" height="70" rx="14"/>
-  <text class="gl-t" x="860" y="200" text-anchor="middle">调整审批策略</text>
-  <text class="gl-s" x="860" y="223" text-anchor="middle">按回滚率收紧</text>
+  <rect class="gl-chip-g" x="420" y="126" width="92" height="44" rx="10"/>
+  <text class="gl-chip-t" x="466" y="152" text-anchor="middle">整理成表格</text>
 
-  <!-- 执行 → 回滚（虚线） -->
-  <line class="gl-ad" x1="480" y1="118" x2="480" y2="166" marker-end="url(#gl-arrow)"/>
-  <!-- 审计 → 复盘 -->
-  <line class="gl-a" x1="670" y1="118" x2="670" y2="166" marker-end="url(#gl-arrow)"/>
-  <!-- 复盘 → 调整审批策略 -->
-  <line class="gl-a" x1="752" y1="205" x2="776" y2="205" marker-end="url(#gl-arrow)"/>
+  <rect class="gl-chip-g" x="524" y="126" width="92" height="44" rx="10"/>
+  <text class="gl-chip-t" x="570" y="152" text-anchor="middle">只给关键字段</text>
 
-  <!-- 回流：调整审批策略 → 审批 -->
-  <path class="gl-a" d="M860,240 L860,308 Q860,320 845,320 L305,320 Q290,320 290,305 L290,120" marker-end="url(#gl-arrow)"/>
-  <text class="gl-lbl" x="575" y="312" text-anchor="middle">调整后的策略作用于下一次审批</text>
+  <rect class="gl-chip-g" x="628" y="126" width="92" height="44" rx="10"/>
+  <text class="gl-chip-t" x="674" y="152" text-anchor="middle">分页返回</text>
+
+  <rect class="gl-chip-g" x="732" y="126" width="92" height="44" rx="10"/>
+  <text class="gl-chip-t" x="778" y="152" text-anchor="middle">不重复</text>
+
+  <path class="gl-ag" d="M268,148 L314,148"/>
+  <path class="gl-ag" d="M824,148 L868,148" marker-end="url(#gl-arrow-g)"/>
+
+  <!-- 写：四道自动闸门 → 人工审批 → 执行 -->
+  <text class="gl-sec-w" x="320" y="226">写：四道闸门 → 人工审批 → 执行</text>
+  <rect class="gl-gates" x="316" y="242" width="224" height="116" rx="14"/>
+
+  <rect class="gl-chip" x="324" y="250" width="100" height="44" rx="10"/>
+  <text class="gl-chip-t" x="374" y="276" text-anchor="middle">① 权限校验</text>
+
+  <rect class="gl-chip" x="432" y="250" width="100" height="44" rx="10"/>
+  <text class="gl-chip-t" x="482" y="276" text-anchor="middle">② 禁写与版本</text>
+
+  <rect class="gl-chip" x="324" y="306" width="100" height="44" rx="10"/>
+  <text class="gl-chip-t" x="374" y="332" text-anchor="middle">③ 格式校验</text>
+
+  <rect class="gl-chip" x="432" y="306" width="100" height="44" rx="10"/>
+  <text class="gl-chip-t" x="482" y="332" text-anchor="middle">④ 试运行</text>
+
+  <path class="gl-a" d="M268,300 L314,300"/>
+  <path class="gl-a" d="M540,300 L550,300" marker-end="url(#gl-arrow)"/>
+
+  <rect class="gl-gate" x="552" y="242" width="140" height="116" rx="14"/>
+  <text class="gl-t" x="622" y="300" text-anchor="middle">人工审批</text>
+  <text class="gl-s" x="622" y="322" text-anchor="middle">全部 / 部分批准</text>
+  <text class="gl-note" x="622" y="378" text-anchor="middle">低危步骤可按策略自动放行</text>
+
+  <path class="gl-a" d="M692,300 L702,300" marker-end="url(#gl-arrow)"/>
+
+  <rect class="gl-n" x="704" y="242" width="120" height="116" rx="14"/>
+  <text class="gl-t2" x="764" y="300" text-anchor="middle">执行</text>
+  <text class="gl-s" x="764" y="322" text-anchor="middle">一次性 token</text>
+
+  <path class="gl-a" d="M824,300 L868,300" marker-end="url(#gl-arrow)"/>
+
+  <!-- ===== Kuboard 内部底部：审计与报表 / 策略 ===== -->
+  <rect class="gl-aux" x="316" y="400" width="508" height="60" rx="12"/>
+  <text class="gl-t2" x="443" y="424" text-anchor="middle">审计留痕</text>
+  <text class="gl-s" x="443" y="444" text-anchor="middle">执行、审批结果都可查、可回溯</text>
+
+  <line class="gl-div" x1="570" y1="412" x2="570" y2="448"/>
+
+  <text class="gl-t2" x="697" y="424" text-anchor="middle">报表与策略</text>
+  <text class="gl-s" x="697" y="444" text-anchor="middle">看报表，按需调整自动审批策略</text>
+
+  <!-- ===== 右：集群 ===== -->
+  <rect class="gl-n" x="872" y="96" width="184" height="256" rx="18"/>
+  <text class="gl-t2" x="964" y="214" text-anchor="middle">Kubernetes</text>
+  <text class="gl-t2" x="964" y="236" text-anchor="middle">集群</text>
+  <text class="gl-s" x="964" y="260" text-anchor="middle">变更真正落地的地方</text>
 </svg>

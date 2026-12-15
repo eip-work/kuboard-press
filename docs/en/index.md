@@ -59,15 +59,12 @@ features:
     details: Multi-node deployment with load balancers, HA databases, and Redis distributed cache.
 ---
 
-## The Governable Loop {#governance}
+## Agent Read/Write Boundaries {#governance}
 
-Reads pass freely; writes go through the gate. Every change an agent makes to your clusters lands on this loop:
-
-1. **Propose** — the agent creates a change plan step by step, with a dry-run for each step
-2. **Approve** — you see what will change and approve all or part of it; risk is graded
-3. **Execute** — a one-time token (time-limited, owner-only, single-use) is required to apply
-4. **Audit** — every write is recorded and attributed by session / credential
-5. **Rollback** — pre-change snapshots enable one-click rollback of an applied plan
+- **Reads** — an agent uses exactly the same permission scope as the user it acts for: what the user cannot see, the agent cannot see either, and every read passes the same permission check.
+- **Read results** — Kuboard tidies the result up before handing it to the agent: lists come as a compact table with only the key columns, single objects keep only the key fields, results are paginated and never duplicated; ask for `detail=full` when you need the whole object.
+- **Writes** — every change must first pass four automatic gates: **permission check, denied resources and cluster version, format (schema) validation, dry-run**. Any failure rejects the step outright. What passes then goes to **human approval** by default (low-risk steps may be auto-approved by policy, while sensitive resources such as RBAC, CRDs, webhooks and nodes always require a human); applying it also needs a one-time token and repeats the checks.
+- **Audit & reports** — every execution and approval is recorded; you can review the related reports and tune the auto-approval policy as needed.
 
 Under the hood it is still a full multi-cluster Kubernetes management UI — governance is a layer on top, not a replacement.
 

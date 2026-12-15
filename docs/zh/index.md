@@ -59,19 +59,16 @@ features:
     details: 支持负载均衡 + 高可用数据库 + Redis 分布式缓存的多节点部署模式。
 ---
 
-## 可治理闭环 {#governance}
+## Agent 的读写边界 {#governance}
 
 <div style="margin: 8px 0 28px;">
-  <img src="/governance-loop.svg" alt="Kuboard 可治理闭环：提议 → 审批 → 执行 → 审计，回滚为虚线异常分支，审计后复盘并调整审批策略，策略回流到下一次审批" style="display: block; margin: 0 auto; max-width: 920px; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 8px 32px rgba(52, 87, 213, 0.1);" />
+  <img src="/governance-loop.svg" alt="Agent 在用户的权限范围内工作，读写都经过 Kuboard：读先校验权限，再由 Kuboard 把结果整理好交给 Agent（表格、关键字段、分页、不重复）；写先过权限校验、禁写与版本、格式校验、试运行四道自动闸门，再默认交由人工审批（低危步骤可按策略自动放行），最后由 Kuboard 执行；执行与审批结果都留在 Kuboard 的审计与报表里，并可据此调整自动审批策略" style="display: block; margin: 0 auto; max-width: 920px; width: 100%; height: auto; border-radius: 16px; box-shadow: 0 8px 32px rgba(52, 87, 213, 0.1);" />
 </div>
 
-读操作直接放行，写操作必须过闸。Agent 对集群的每次变更，都落在这条闭环上：
-
-1. **提议** — Agent 创建变更计划，逐步追加，每一步先 dry-run
-2. **审批** — 人看到要改什么，按全部或部分批准；危险度分级
-3. **执行** — 一次性令牌（限时、仅本人、只能消费一次）才能执行
-4. **审计** — 每次写操作留痕，按会话 / 凭证归因
-5. **回滚** — 执行前快照，对已执行的计划一键回滚
+- **读取** — Agent 使用**所属用户的相同权限范围**：用户看不到的资源，Agent 也看不到；每次读同样要过权限校验。
+- **读结果** — Kuboard 先把结果整理好，再交给 Agent：列表是精简表格（只给关键列）、单个对象只给关键字段、自动分页、同一份数据不重复；需要完整对象时显式要 `detail=full`。
+- **写操作** — 先过四道自动闸门：**权限校验、禁写资源与集群版本、格式校验（schema）、试运行（dry-run）**，任一不过直接拒绝；通过后默认交给**人工审批**（低危步骤可按策略自动放行，RBAC / CRD / Webhook / 节点等敏感资源永远只能人批），执行时还要一次性 token 并重做校验。
+- **审计与报表** — 每次执行和审批的结果都留痕，可以查看相关报表，并按需调整**自动审批策略**。
 
 底层仍是完整的多集群 K8s 管理台——治理是加在它上面的一层，不是替代它。
 
