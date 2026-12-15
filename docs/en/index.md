@@ -61,8 +61,7 @@ features:
 
 ## Agent Read/Write Boundaries {#governance}
 
-- **Reads** — an agent uses exactly the same permission scope as the user it acts for: what the user cannot see, the agent cannot see either, and every read passes the same permission check.
-- **Read results** — Kuboard tidies the result up before handing it to the agent: lists come as a compact table with only the key columns, single objects keep only the key fields, results are paginated and never duplicated; ask for `detail=full` when you need the whole object.
+- **Reads** — check permissions first (exactly the scope of the user it acts for), run the call, then tidy the result up (saving tokens) before handing it to the agent: lists as compact tables with only the key columns, single objects keep only key fields, paginated, never duplicated; ask for `detail=full` when you need the whole object.
 - **Writes** — every change must first pass four automatic gates: **permission check, denied resources and cluster version, format (schema) validation, dry-run**. Any failure rejects the step outright. What passes then goes to **human approval** by default (low-risk steps may be auto-approved by policy, while sensitive resources such as RBAC, CRDs, webhooks and nodes always require a human); applying it also needs a one-time token and repeats the checks.
 - **Audit & reports** — every execution and approval is recorded; you can review the related reports and tune the auto-approval policy as needed.
 

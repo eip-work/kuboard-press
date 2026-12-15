@@ -70,7 +70,7 @@
   <text class="gl-kb-t" x="320" y="84">Kuboard</text>
 
   <!-- 读：先校验权限，再由 Kuboard 把结果整理好交给 Agent -->
-  <text class="gl-sec-r" x="320" y="112">读：先校验权限，再把结果整理好交给 Agent</text>
+  <text class="gl-sec-r" x="320" y="112">读：先校验权限再执行，整理结果（节省 Token）后再交给 Agent</text>
 
   <rect class="gl-chip" x="316" y="126" width="92" height="44" rx="10"/>
   <text class="gl-chip-t" x="362" y="152" text-anchor="middle">权限校验</text>
