@@ -45,17 +45,21 @@ Shown only when the target is a Service; lists the effective configuration of th
 | --- | --- | --- |
 | Username to Header | Injects the current logged-in username into the specified request header for the target service to identify the user | Not set |
 | Group name to Header | Injects the current logged-in user's user group into the specified request header | Not set |
-| Cookie TTL (seconds) | Validity period of the proxy session | 3600 seconds |
+| Session policy | Fixed lifetime or timeout after last request | Fixed lifetime |
+| Lifetime | Validity period of the proxy session; under timeout after last request, how long without any request before it expires | 60 minutes |
+| Max continuous use | Timeout after last request only: cumulative limit within one authorization cycle; re-authorization is required when reached | 24 hours |
 | Disable Rebase | Whether to disable automatic rewriting of links inside HTML pages | false |
 
-Click **Modify KuboardProxy Settings** to adjust the above configuration (requires the `update` permission; when the proxy target is a Pod, only the fixed default settings are supported — modification is not supported, nor is username/group name header injection). These settings are saved to the Service object as annotations and take effect only on the configured port. For example, to configure username/group name passthrough and a 2-hour session for port 3000:
+Click **Modify KuboardProxy Settings** to adjust the above configuration (requires the `update` permission; when the proxy target is a Pod, only the fixed default settings are supported — modification is not supported, nor is username/group name header injection). These settings are saved to the Service object as annotations and take effect only on the configured port. For example, to configure username/group name passthrough and the timeout-after-last-request policy for port 3000 (expires after 30 minutes without any request, max 24 hours of continuous use):
 
 ```yaml
 metadata:
   annotations:
     proxy.kuboard.cn/auth-header-user-3000: X-WEBAUTH-USER
     proxy.kuboard.cn/auth-header-groups-3000: X-WEBAUTH-GROUPS
-    proxy.kuboard.cn/cookie-ttl-3000: "7200"
+    proxy.kuboard.cn/cookie-ttl-3000: "1800"
+    proxy.kuboard.cn/session-policy-3000: idle
+    proxy.kuboard.cn/session-max-3000: "86400"
 ```
 
 ::: tip What is Rebase
@@ -89,17 +93,20 @@ curl -X GET -i \
 ```
 
 ::: tip curl uses the same proxy channel
-curl and the browser use the same proxy channel and are equally subject to the Cookie TTL and permission constraints. `Kuboard-Proxy-Status: Success` in the response headers means the request went through Kuboard Proxy.
+curl and the browser use the same proxy channel and are equally subject to the session policy and permission constraints. `Kuboard-Proxy-Status: Success` in the response headers means the request went through Kuboard Proxy.
+
+For curl, the session is **not** renewed silently: once it expires, the proxy token in the command becomes invalid and you need to go back to the Service detail page and copy the curl command again.
 :::
 
 ## Validity Period of the Proxy Session
 
-The proxy session depends on the **KuboardProxy Cookie** in the browser. The proxy will refuse access once any of the following happens:
+The proxy session depends on the **KuboardProxy Cookie** in the browser. Two session policies can be chosen per port in **Modify KuboardProxy Settings**:
 
-- **Cookie TTL exceeded**: 3600 seconds by default (adjustable in the proxy configuration);
-- **Browser session invalidated**: the cookie expires once the browser is closed.
+- **Fixed lifetime** (default): available for a fixed N minutes (default 60 minutes) after opening the proxy, then re-authorization is required; the expiry page offers a single **Re-authorize and return** button that takes you back to the original page;
+- **Timeout after last request**: expires only after N minutes (default 60 minutes) with no request at all; continuous access extends it automatically. To prevent sessions from being extended indefinitely, it is also capped by **Max continuous use** (default 24 hours), after which re-authorization is required;
+- Under both policies, the session still expires after the **browser is closed**: the cookie is session-scoped, so reopen the proxy by clicking the **Proxy** button.
 
-If access is refused, go back to the Service detail page and click the **Proxy** button again to rebuild the session.
+If access is refused, go back to the Service detail page and click the **Proxy** button again to rebuild the session. When browsing in a browser, the expiry page also provides a **Re-authorize and return** button that brings you back to the original page (keeping the path and query parameters) in one click.
 
 ::: warning Session bound to the user
 The proxy signature contains the identity information of the currently logged-in user and is bound to the target service and port. Do **not** share the proxy address or the curl command with others.
@@ -111,7 +118,9 @@ The proxy signature contains the identity information of the currently logged-in
 | --- | --- |
 | The **Proxy** button is unavailable | Check whether you have the `get` permission on `services/proxy`, and whether the Service type is ExternalName |
 | The page opens but navigation/resource loading fails | The target port protocol does not match the actual protocol of the page, or the page uses absolute paths; try changing the protocol or enabling "Disable Rebase" |
-| Prompt that the proxy has expired / access was refused | The cookie expired or the browser was closed; click the **Proxy** button again |
+| Prompt that the proxy has expired / access was refused | The session expired or the browser was closed; re-authorize as prompted, or go back to the Service detail page and click the **Proxy** button again |
+| Why is re-authorization still needed during continuous access | Under the "timeout after last request" policy the session is also capped by **Max continuous use** (default 24 hours); when it is reached, re-authorize once to start a new authorization cycle |
+| Does a background refresh by the application count as access | Yes. The server only looks at requests: background requests such as auto-refresh or polling also extend the "timeout after last request" session, so the session may stay valid while the page is left open even if the user has walked away |
 | The target service does not receive the request headers | Confirm that the username/group name headers are set in the proxy configuration, and that the port numbers match |
 
 ## Related Topics
