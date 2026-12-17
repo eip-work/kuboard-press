@@ -39,7 +39,7 @@ The agent builds and submits a plan with 3 actions of the `plan` tool:
    - Rehearsal fails → the step is rejected; the agent must fix the parameters and retry, or drop the object.
 
    When unsure which parameters a write tool takes, call `plan(action="describe_step", tool=…)` first — write tools are not in the tool list, so this is the only way to inspect them.
-3. **`plan(action="finalize", planId=…)`** submits the plan so it appears on the approval page. After submission, no more steps can be appended; an empty plan cannot be submitted.
+3. **`plan(action="finalize", planId=…)`** submits the plan so it appears on the approval page. After submission, no more steps can be appended; an empty plan cannot be submitted. On submission the server records the target objects' baseline so execution can verify whether they were modified (see "Target objects modified after the plan was created").
 
 The tools that can be appended form the **write-operation whitelist** (also the criterion for "whether approval is mandatory"):
 
@@ -67,7 +67,16 @@ After logging in to Kuboard, go to **"Agent Change Approval"** at the top of the
 Approving, rejecting, rolling back, and deleting plans only accept a **browser session**. The access key (Access Key) used by the agent is rejected for these operations — otherwise an agent could approve its own plan and the approval gate would mean nothing. Read-only queries are not affected.
 :::
 
-To abandon a plan that has already been submitted, reject it (cancellation is not currently open to users).
+### Extending the pending-approval validity
+
+You can push a pending plan's deadline back when needed (e.g. approval across shifts, or plans prepared before a maintenance window):
+
+- **Only non-expired pending plans can be extended**: approved, expired, rejected/cancelled, or "never expires" plans cannot be extended;
+- **Only the plan owner, in a browser session**: the agent's access key cannot extend a plan (otherwise an agent could single-handedly stretch the approval window);
+- **Extension does not refresh the object baseline**: if the target object is modified after the extension, execution is still blocked (see "Target objects modified after the plan was created");
+- **Limits apply**: at most **3 extensions** per plan, at most **24 hours** each, and at most **72 hours** in total; the UI explains the reason when the limit or the plan state prevents it.
+
+To abandon a submitted plan, reject it (cancellation is not currently open to users).
 
 ## Phase 3: The Approval Result Is Returned
 
@@ -91,7 +100,7 @@ After approval, the server issues a **one-time token** (approval token) for that
 | Rule | Description |
 |---|---|
 | Format | `at-{uuid}`, e.g. `at-9f2c8e6d…` |
-| Validity | 15 minutes; after that execution is rejected and re-approval is required |
+| Validity | 15 minutes by default (an administrator can adjust it under "Plan validity"); after that execution is rejected and re-approval is required. Even if pending approval is set to "never expires", the token always has its own deadline |
 | One-time | Consumed on execution; a second use errors out |
 | Bound to the plan | Only usable for the plan it belongs to; a token from another plan is rejected |
 | Holder only | Only the user who owns the plan can execute with it |
@@ -100,7 +109,7 @@ After approval, the server issues a **one-time token** (approval token) for that
 After receiving the approval result, the agent calls **`plan(action="apply", planId=…)`** to continue execution. The token may be omitted — the server automatically reads the still-valid token already issued for that plan; `plan(action="status", planId=…)` also returns the token.
 
 ::: warning The token is a write authorization
-The token is equivalent to authorization to write to the cluster — do not leak it to anyone other than the plan owner; if it is not used within 15 minutes it expires and re-approval is needed.
+The token is equivalent to authorization to write to the cluster — do not leak it to anyone other than the plan owner; use it within its validity window, after which re-approval is needed.
 :::
 
 ## Phase 5: Step-by-Step Execution
@@ -128,6 +137,16 @@ Special skip rules during execution:
 - Steps unticked during partial approval → skipped;
 - Steps that already succeeded or were already skipped → skipped (idempotent);
 - Steps whose dry-run failed but that stayed in the plan → turned into skipped at execution time.
+
+## Target objects modified after the plan was created
+
+Between submission and execution, a target object may be modified by someone else (a colleague, another controller, or another agent). Kuboard compares the target against the "object baseline recorded when the plan was created" before executing:
+
+- **Approval page warning**: when a pending plan's target object has changed, the page shows "the target object was modified after the plan was created"; the approve button remains available, but an extra confirmation explains that "executing directly will overwrite these changes".
+- **Execution is blocked**: at execution time the server re-checks before consuming the token; if the target object has changed, execution is refused, **the token is not consumed**, and the error names the object plus "create a new plan".
+- **Create a new plan**: if the change is still wanted, let the agent create a new plan and approve it again; do not reuse the old plan.
+- **Only content changes count**: object status and similar controller churn are not treated as changes, so they do not trigger false positives.
+- **Older plans are not covered**: plans created before the upgrade have no baseline and behave as before; create plans after the upgrade to get this protection.
 
 ## Collecting Results
 
@@ -177,8 +196,10 @@ The Kuboard approval page groups the plans of one task into a single task card s
 ## Timeouts and Recovery
 
 ::: tip
-- A plan automatically expires if it is not processed within **30 minutes** (default), and the list status becomes "expired"; plans in the "building / pending approval / approved" states turn into expired when read.
-- The token is valid for **15 minutes** after approval; after that execution is rejected and a new plan must be created and approved again.
+- A pending plan automatically expires if it is not processed within **30 minutes** (default), and the list status becomes "expired"; plans in the "building / pending approval / approved" states turn into expired when read. An administrator can adjust this under **System Settings → MCP Server Policy → Plan validity**; with "never expires", plans are not expired automatically.
+- **"Never expires" only applies to pending approval**: after approval, the token still expires according to the "post-approval execution validity" (default **15 minutes**, adjustable) and remains one-time.
+- A non-expired pending plan can have its **validity extended** (at most 3 times, 24 hours each, 72 hours in total); extending only pushes the deadline back and does not refresh the object baseline.
+- If the target object has been modified since the plan was created, execution is blocked and a new plan is required; older plans created before the upgrade are not covered by this check.
 - An apply that fails midway enters the `PARTIAL_APPLIED` terminal state — it can neither be batched further nor resumed; a new plan is required.
 - Each user may hold at most **50** non-terminal plans at a time.
 :::
