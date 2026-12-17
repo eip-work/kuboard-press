@@ -32,7 +32,7 @@ The plan moves forward one way along the arrows: the agent proposes a plan → y
 
 The agent builds and submits a plan with 3 actions of the `plan` tool:
 
-1. **`plan(action="create", description=…)`** creates an empty plan. `description` is the purpose of the operation shown to the approver (e.g. "restore the nginx deployment and open its port"), displayed at the top of the approval screen; you may also pass `taskId` / `taskTitle` to group the plans of one task.
+1. **`plan(action="create", description=…)`** creates an empty plan. `description` is the purpose of the operation shown to the approver (e.g. "restore the nginx deployment and open its port"), displayed at the top of the approval screen; you may also pass `taskId` / `taskTitle`, which the approval page treats as a "same task" declaration to help group related plans into one change set. Without them, plans are still grouped automatically by shared objects, object references, or ownership labels.
 2. **`plan(action="append", planId=…, tool=…, args=…, description=…)`** appends each object to be changed as a step of the plan. A **dry-run rehearsal** is performed before appending:
    - Rehearsal passes → the step enters the plan;
    - The cluster does not support dry-run (Kubernetes 1.15~1.17) → degraded pass;
@@ -163,7 +163,7 @@ Once the plan reaches a terminal state, everyone collects the results:
 - **Rollback**: only valid for `PARTIAL_APPLIED` / `APPLIED` plans and only for `apply_k8s` steps that captured a pre-change snapshot — one click restores the previous state; created objects (which did not exist before) cannot be rolled back automatically;
 - **Delete**: only allowed for plans that are "expired and not entirely successful" (physical deletion, unrecoverable); successfully executed plans are kept forever as evidence of the change.
 
-## Multiple Plans: Batch Waiting and Task Grouping
+## Multiple Plans: Batch Waiting and Change Sets
 
 A single conversation often produces several plans — "restart these three Deployments" becomes three of them. Kuboard provides two groups of tools for that.
 
@@ -176,7 +176,7 @@ When the agent already holds a list of planIds, **`plan(action="await_batch", pl
 - the response carries a `nextActions` array to execute in order: for each approved plan call `plan(action="apply")`; if some plans are still pending, immediately call this action again with the arguments from the `loop` action; when all are terminal, `stop`;
 - if any planId does not exist or does not belong to the current user, the call is **rejected as a whole** — partial information is never returned.
 
-### Task grouping (no planId up front)
+### Task-scoped event stream (no planId up front)
 
 When the agent does not know the plan IDs up front (plans are created while the session runs), use the event-stream actions:
 
@@ -189,8 +189,8 @@ When the agent does not know the plan IDs up front (plans are created while the 
 
 The typical loop is `events` → handle events → `await_events(nextCursor)` → back to `events`. Both actions return a `nextCursor` that is passed back verbatim; `timedOut=true` is not an error — just call again immediately.
 
-::: tip The approval page groups plans by task
-The Kuboard approval page groups the plans of one task into a single task card showing the pending count, the earliest expiry and conflict hints, and supports approving them in batch. Historical plans without a `taskId` fall into the "ungrouped" bucket.
+::: tip The approval page groups plans into change sets
+The Kuboard approval page organizes plans into **change sets** (one change set = the thing being done): membership is derived from a shared task declaration (`taskId` / `taskTitle`), shared target objects (changing the same resource), object references (e.g. Ingress → Service, ConfigMap → Pod), and ownership labels (Helm release, `app.kubernetes.io/instance`, etc.). Same client and similar descriptions are sorting hints only and never merge plans by themselves. A change set shows its member count, pending count, earliest expiry and resource-conflict hints, and supports batch approve, rejecting the whole set, rolling back applied plans, plus manual merge / split (manually adjusted sets are not re-grouped automatically). Plans without a `taskId` are not dumped into an "ungrouped" bucket: they are grouped automatically when object or reference evidence exists, and stand alone only when there is none.
 :::
 
 ## Timeouts and Recovery
