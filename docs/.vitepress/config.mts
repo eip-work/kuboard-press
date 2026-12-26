@@ -813,6 +813,14 @@ export default withMermaid(defineConfig({
     server: {
       host: '0.0.0.0',
       allowedHosts: true,
+      // 本地开发：将 /api/doc-qa 及其子路径（/health、/feedback）代理到
+      // 本地 M2 qa-service（默认端口 8000）。生产环境由 Nginx 反代到同一后端。
+      proxy: {
+        '/api/doc-qa': {
+          target: 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
+      },
     },
     optimizeDeps: {
       // 重置 vitepress-plugin-mermaid 默认的 include 列表，

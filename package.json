@@ -5,7 +5,11 @@
   "scripts": {
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
-    "docs:preview": "vitepress preview docs"
+    "docs:preview": "vitepress preview docs",
+    "qa:index": "node qa-service/src/build-index.mjs",
+    "qa:serve": "node qa-service/src/server.mjs",
+    "qa:eval": "node qa-service/eval/run-eval.mjs",
+    "qa:test": "node --test qa-service/tests/*.test.mjs"
   },
   "keywords": [
     "kuboard",

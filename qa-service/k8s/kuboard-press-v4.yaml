@@ -1,0 +1,142 @@
+# Kuboard v4 文档站（VitePress 静态站 + 文档 AI 问答）K8s 部署清单
+#
+# 说明：
+# - 单容器方案：nginx 监听 80（唯一入口），Node qa-service 监听容器内 127.0.0.1:8000，
+#   supervisor 守护两个进程；qa-service 挂掉不影响静态文档站。
+# - 单副本 Deployment（replicas: 1）+ ReadWriteOnce PVC + strategy: Recreate：
+#   qa-service 每日日志是单写者 JSONL 文件，避免 RWO 卷双挂与并发写。
+# - 以下资源名（kuboard-press-v4、kuboard-press-v4-qa-logs）为占位名，
+#   若生产集群已有同名/不同名的既有资源，请按实际改名，避免覆盖生产已有对象。
+# - 镜像 tag、存储类、容量、模型网关地址均为占位，请按环境调整。
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kuboard-press-v4-qa-logs
+  labels:
+    app: kuboard-press-v4
+    component: qa-logs
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # 按集群实际 StorageClass 调整；不写则使用默认 StorageClass
+  # storageClassName: <your-storage-class>
+  resources:
+    requests:
+      # 用于保存 1 年（DOC_QA_LOG_RETENTION_DAYS=365）的每日 JSONL 问答日志，
+      # 按实际访问量调整容量
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kuboard-press-v4
+  labels:
+    app: kuboard-press-v4
+spec:
+  replicas: 1
+  strategy:
+    # 避免滚动更新时新旧 Pod 同时挂载 RWO PVC（双写 JSONL 日志），
+    # 同时保证文档与问答索引作为同一镜像版本一起切换
+    type: Recreate
+  selector:
+    matchLabels:
+      app: kuboard-press-v4
+  template:
+    metadata:
+      labels:
+        app: kuboard-press-v4
+    spec:
+      containers:
+        - name: docs
+          # 占位镜像地址，请替换为实际构建并推送的 tag
+          image: swr.cn-east-2.myhuaweicloud.com/kuboard/kuboard-press-v4:<tag>
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            # QA 服务监听容器内回环地址，由 nginx 反代 /api/doc-qa
+            - name: DOC_QA_HOST
+              value: "127.0.0.1"
+            - name: DOC_QA_PORT
+              value: "8000"
+            - name: DOC_QA_INDEX_PATH
+              value: "/app/qa-service/data"
+            - name: DOC_QA_LOG_DIR
+              value: "/data/qa-logs"
+            - name: DOC_QA_LOG_RETENTION_DAYS
+              value: "365"
+            - name: DOC_QA_TIMEZONE
+              value: "Asia/Shanghai"
+            # 模型网关地址：必须保证从 Pod 内可解析且可达。
+            # 当前宿主机解析为 http://k3s:20129/v1，集群内请按实际
+            # Service / DNS 改名（如 http://qwen-llm.default.svc.cluster.local:20129/v1）。
+            - name: DOC_QA_LLM_BASE_URL
+              value: "http://k3s:20129/v1"
+            - name: DOC_QA_LLM_MODEL
+              value: "kb-website-qa"
+            # 模型网关需要鉴权时，可用 Secret 注入（默认不配置，不传则不带鉴权头）：
+            # - name: DOC_QA_LLM_API_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: kuboard-press-v4-qa-llm
+            #       key: api-key
+            #       optional: true
+            - name: DOC_QA_DAILY_REQUEST_CAP
+              value: "2000"
+            - name: DOC_QA_RATE_LIMIT_PER_MIN
+              value: "20"
+            - name: DOC_QA_MAX_CONCURRENCY
+              value: "8"
+          volumeMounts:
+            - name: qa-logs
+              mountPath: /data/qa-logs
+          # 静态站可用（/ 会 301 到 /zh/ 或直接返回页面）即认为 Pod Ready；
+          # 不在探针里检测模型网关，避免网关抖动导致文档站被摘流
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: qa-logs
+          persistentVolumeClaim:
+            claimName: kuboard-press-v4-qa-logs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kuboard-press-v4
+  labels:
+    app: kuboard-press-v4
+spec:
+  # 按现有 Ingress / LoadBalancer 接入方式调整；如生产已有同名 Service，
+  # 请改名或复用现有 Service 的 selector
+  type: ClusterIP
+  selector:
+    app: kuboard-press-v4
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP

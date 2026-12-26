@@ -28,6 +28,7 @@ pnpm docs:build     # 构建站点
 
 - **站内搜索**：使用 VitePress 内置本地搜索（minisearch，构建时生成索引，无需外部服务），中英文文案已本地化。
 - **AI 友好输出**：`pnpm docs:build` 会在产物根目录自动生成 `/llms.txt`（文档索引）与 `/llms-full.txt`（中英文全文），供 AI 客户端读取，内容随文档构建同步更新。
+- **站内 AI 问答（`/api/doc-qa`）**：静态站与问答服务打进同一镜像（nginx 80 + 内网 Node qa-service 8000，由 supervisor 守护）；本地可用 `pnpm qa:index` / `pnpm qa:serve` / `pnpm qa:test` 构建索引、启动服务与运行测试。详见 [`qa-service/README.md`](qa-service/README.md) 与 K8s 清单 [`qa-service/k8s/kuboard-press-v4.yaml`](qa-service/k8s/kuboard-press-v4.yaml)。
 
 ## 版权与许可
 

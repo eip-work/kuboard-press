@@ -5,6 +5,7 @@ import { useRoute } from 'vitepress'
 import StarGazer from './components/StarGazer.vue'
 import NavStats from './components/NavStats.vue'
 import ImageLightbox from './components/ImageLightbox.vue'
+import DocsAiAssistant from './components/DocsAiAssistant.vue'
 import SidebarDemo from './components/SidebarDemo.vue'
 import SidebarDemoEn from './components/SidebarDemoEn.vue'
 import JoinCommunity from './components/JoinCommunity.vue'
@@ -80,6 +81,7 @@ if (typeof window !== 'undefined') {
     <template #layout-bottom>
       <StarGazer />
       <ImageLightbox />
+      <DocsAiAssistant />
     </template>
     <template #doc-footer-before>
       <JoinCommunity />

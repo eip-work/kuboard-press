@@ -1,8 +1,31 @@
 services:
   docs:
-    build: .
+    build:
+      context: .
+      args:
+        # 写入 QA 索引 meta 的文档提交号；不传则为 unknown
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     image: kuboard-press-v4:latest
     container_name: kuboard-press-v4
     ports:
       - "80:80"
     restart: unless-stopped
+    environment:
+      # 以下为默认值（镜像内已有同名默认值），可按需覆盖；
+      # 注意容器内需能解析并访问模型网关 k3s:20129，否则请改 DOC_QA_LLM_BASE_URL
+      # 或在 compose 中加 extra_hosts（如 "k3s.host.internal:host-gateway"）。
+      DOC_QA_LLM_BASE_URL: ${DOC_QA_LLM_BASE_URL:-http://k3s:20129/v1}
+      DOC_QA_LLM_MODEL: ${DOC_QA_LLM_MODEL:-kb-website-qa}
+      # 若模型网关需要鉴权，可在此配置（也可用密钥管理方案注入）：
+      # DOC_QA_LLM_API_KEY: ${DOC_QA_LLM_API_KEY:-}
+      DOC_QA_LOG_DIR: /data/qa-logs
+      DOC_QA_DAILY_REQUEST_CAP: ${DOC_QA_DAILY_REQUEST_CAP:-2000}
+      DOC_QA_RATE_LIMIT_PER_MIN: ${DOC_QA_RATE_LIMIT_PER_MIN:-20}
+      DOC_QA_MAX_CONCURRENCY: ${DOC_QA_MAX_CONCURRENCY:-8}
+      DOC_QA_LOG_RETENTION_DAYS: ${DOC_QA_LOG_RETENTION_DAYS:-365}
+      DOC_QA_TIMEZONE: ${DOC_QA_TIMEZONE:-Asia/Shanghai}
+    volumes:
+      - qa-logs:/data/qa-logs
+
+volumes:
+  qa-logs:

@@ -1,0 +1,10 @@
+# 构建上下文排除：本地依赖 / 缓存 / 构建产物 / 本地索引与日志
+# 注意：不要排除 docs/、qa-service/src、qa-service/tests、docker/ 等构建必需文件
+.git
+node_modules/
+.pnpm-store/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+qa-service/data/
+*.log
+.DS_Store

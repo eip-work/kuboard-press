@@ -7,7 +7,9 @@ tag=swr.cn-east-2.myhuaweicloud.com/kuboard/kuboard-press-v4
 pnpm install
 pnpm docs:build
 
-docker buildx build --platform linux/amd64 --load -t "$tag:$datetime" -t kuboard-press-v4:latest .
+docker buildx build --platform linux/amd64 --load \
+  --build-arg GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+  -t "$tag:$datetime" -t kuboard-press-v4:latest .
 
 echo "构建完成: $tag:$datetime"
 

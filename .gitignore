@@ -3,3 +3,4 @@ node_modules/
 docs/.vitepress/dist/
 *.log
 docs/.vitepress/cache/
+qa-service/data/
