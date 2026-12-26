@@ -108,6 +108,67 @@ function renderInline(raw: string, refs: Map<number, QaReference>): string {
   return out
 }
 
+type TableAlign = 'left' | 'center' | 'right' | null
+
+// Split a GFM table row on unescaped `|`, ignoring pipes inside inline code.
+function splitTableRow(line: string): string[] {
+  let s = line.trim()
+  if (s.startsWith('|')) s = s.slice(1)
+  if (s.endsWith('|')) s = s.slice(0, -1)
+  const cells: string[] = []
+  let current = ''
+  let inCode = false
+  for (let idx = 0; idx < s.length; idx += 1) {
+    const ch = s[idx]
+    if (ch === '`') {
+      inCode = !inCode
+      current += ch
+      continue
+    }
+    if (ch === '\\' && s[idx + 1] === '|') {
+      current += '|'
+      idx += 1
+      continue
+    }
+    if (ch === '|' && !inCode) {
+      cells.push(current.trim())
+      current = ''
+      continue
+    }
+    current += ch
+  }
+  cells.push(current.trim())
+  return cells
+}
+
+function parseTableSeparator(line: string): TableAlign[] | null {
+  const trimmed = line.trim()
+  if (!trimmed.includes('|') || !trimmed.includes('-')) return null
+  const cells = splitTableRow(trimmed)
+  if (cells.length === 0) return null
+  const aligns: TableAlign[] = []
+  for (const cell of cells) {
+    if (!/^:?-{3,}:?$/.test(cell.trim())) return null
+    const left = cell.startsWith(':')
+    const right = cell.endsWith(':')
+    aligns.push(left && right ? 'center' : right ? 'right' : left ? 'left' : null)
+  }
+  return aligns
+}
+
+function isTableStart(lines: string[], index: number): boolean {
+  if (index + 1 >= lines.length) return false
+  const headerLine = lines[index]
+  if (!headerLine.includes('|')) return false
+  const separator = lines[index + 1]
+  if (!separator.trim() || !parseTableSeparator(separator)) return false
+  return splitTableRow(headerLine).length >= 2
+}
+
+function alignStyle(align: TableAlign | undefined): string {
+  return align ? ` style="text-align:${align}"` : ''
+}
+
 export function renderQaMarkdown(text: unknown, references?: QaReference[] | null): string {
   const source = typeof text === 'string' ? text : ''
   if (!source.trim()) return ''
@@ -143,6 +204,47 @@ export function renderQaMarkdown(text: unknown, references?: QaReference[] | nul
 
     if (!line.trim()) {
       i += 1
+      continue
+    }
+
+    // GFM pipe table (header row + separator row + body rows)
+    if (isTableStart(lines, i)) {
+      const headerCells = splitTableRow(line)
+      const aligns = parseTableSeparator(lines[i + 1]) ?? []
+      i += 2
+      const rows: string[][] = []
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        lines[i].includes('|') &&
+        !/^\s*```/.test(lines[i]) &&
+        !/^\s*#{1,6}\s+/.test(lines[i])
+      ) {
+        rows.push(splitTableRow(lines[i]))
+        i += 1
+      }
+      const colCount = Math.max(
+        headerCells.length,
+        aligns.length,
+        ...rows.map((row) => row.length),
+      )
+      const headerHtml = Array.from({ length: colCount }, (_, col) =>
+        `<th${alignStyle(aligns[col])}>${renderInline(headerCells[col] ?? '', refs)}</th>`,
+      ).join('')
+      const bodyHtml = rows
+        .map(
+          (row) =>
+            `<tr>${Array.from(
+              { length: colCount },
+              (_, col) => `<td${alignStyle(aligns[col])}>${renderInline(row[col] ?? '', refs)}</td>`,
+            ).join('')}</tr>`,
+        )
+        .join('')
+      html +=
+        `<div class="kb-qa-table-wrap"><table class="kb-qa-table">` +
+        `<thead><tr>${headerHtml}</tr></thead>` +
+        `${bodyHtml ? `<tbody>${bodyHtml}</tbody>` : ''}` +
+        `</table></div>`
       continue
     }
 
@@ -184,7 +286,8 @@ export function renderQaMarkdown(text: unknown, references?: QaReference[] | nul
       !/^\s*```/.test(lines[i]) &&
       !/^\s*[-*+]\s+/.test(lines[i]) &&
       !/^\s*\d+[.)]\s+/.test(lines[i]) &&
-      !/^\s*#{1,6}\s+/.test(lines[i])
+      !/^\s*#{1,6}\s+/.test(lines[i]) &&
+      !isTableStart(lines, i)
     ) {
       para.push(renderInline(lines[i], refs))
       i += 1

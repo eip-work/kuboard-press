@@ -105,6 +105,24 @@ const texts = {
 
 const MAX_QUESTION_LENGTH = 1000
 const REQUEST_TIMEOUT_MS = 60000
+const PANEL_SIZE_STORAGE_KEY = 'kb-qa-panel-size-v1'
+const PANEL_MIN_WIDTH = 340
+const PANEL_MIN_HEIGHT = 360
+const PANEL_EDGE_MARGIN = 16
+const MOBILE_BREAKPOINT = 640
+
+interface PanelSize {
+  width: number
+  height: number
+}
+
+interface ResizeState {
+  type: 'top' | 'left'
+  startX: number
+  startY: number
+  startWidth: number
+  startHeight: number
+}
 
 const route = useRoute()
 const lang = computed<Lang>(() => (route.path.startsWith('/en') ? 'en' : 'zh'))
@@ -115,11 +133,142 @@ const question = ref('')
 const messages = ref<ChatMessage[]>([])
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const messagesRef = ref<HTMLDivElement | null>(null)
+const panelRef = ref<HTMLDivElement | null>(null)
+// 0 表示未自定义，使用 CSS 默认尺寸
+const panelSize = reactive<PanelSize>({ width: 0, height: 0 })
+
+const panelStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {}
+  if (panelSize.width > 0) style.width = `${panelSize.width}px`
+  if (panelSize.height > 0) style.height = `${panelSize.height}px`
+  return style
+})
 
 let nextId = 1
 let controller: AbortController | null = null
 let stopRequested = false
 let scrollRaf = 0
+let resizeState: ResizeState | null = null
+
+function clampPanelSize(size: PanelSize): PanelSize {
+  if (typeof window === 'undefined') return size
+  const maxWidth = Math.max(PANEL_MIN_WIDTH, window.innerWidth - PANEL_EDGE_MARGIN * 2)
+  const maxHeight = Math.max(PANEL_MIN_HEIGHT, window.innerHeight - PANEL_EDGE_MARGIN * 2)
+  return {
+    width: Math.min(Math.max(size.width, PANEL_MIN_WIDTH), maxWidth),
+    height: Math.min(Math.max(size.height, PANEL_MIN_HEIGHT), maxHeight),
+  }
+}
+
+function loadPanelSize() {
+  if (typeof window === 'undefined') return
+  try {
+    const raw = window.localStorage.getItem(PANEL_SIZE_STORAGE_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as Partial<PanelSize>
+    if (
+      typeof parsed.width === 'number' &&
+      Number.isFinite(parsed.width) &&
+      parsed.width > 0 &&
+      typeof parsed.height === 'number' &&
+      Number.isFinite(parsed.height) &&
+      parsed.height > 0
+    ) {
+      const clamped = clampPanelSize({ width: parsed.width, height: parsed.height })
+      panelSize.width = Math.round(clamped.width)
+      panelSize.height = Math.round(clamped.height)
+    }
+  } catch {
+    // Ignore malformed/unavailable localStorage.
+  }
+}
+
+function savePanelSize() {
+  if (typeof window === 'undefined' || panelSize.width <= 0 || panelSize.height <= 0) return
+  try {
+    window.localStorage.setItem(
+      PANEL_SIZE_STORAGE_KEY,
+      JSON.stringify({ width: panelSize.width, height: panelSize.height }),
+    )
+  } catch {
+    // Ignore storage failures (private mode / quota).
+  }
+}
+
+function onWindowResize() {
+  if (typeof window === 'undefined' || window.innerWidth <= MOBILE_BREAKPOINT) return
+  if (panelSize.width > 0 || panelSize.height > 0) {
+    const current = panelRef.value?.getBoundingClientRect()
+    const clamped = clampPanelSize({
+      width: panelSize.width || current?.width || 460,
+      height: panelSize.height || current?.height || 640,
+    })
+    panelSize.width = Math.round(clamped.width)
+    panelSize.height = Math.round(clamped.height)
+  }
+}
+
+function startPanelResize(type: 'top' | 'left', event: PointerEvent) {
+  if (typeof window === 'undefined' || window.innerWidth <= MOBILE_BREAKPOINT) return
+  if (event.button !== undefined && event.button !== 0) return
+  const el = panelRef.value
+  if (!el) return
+  event.preventDefault()
+  const rect = el.getBoundingClientRect()
+  resizeState = {
+    type,
+    startX: event.clientX,
+    startY: event.clientY,
+    startWidth: rect.width,
+    startHeight: rect.height,
+  }
+  const handle = event.currentTarget as HTMLElement | null
+  try {
+    handle?.setPointerCapture?.(event.pointerId)
+  } catch {
+    // setPointerCapture may fail on some browsers; window listeners still work.
+  }
+  document.body.style.userSelect = 'none'
+  document.documentElement.style.cursor = type === 'top' ? 'ns-resize' : 'ew-resize'
+  window.addEventListener('pointermove', onPanelResizeMove)
+  window.addEventListener('pointerup', onPanelResizeEnd)
+  window.addEventListener('pointercancel', onPanelResizeEnd)
+}
+
+function onPanelResizeMove(event: PointerEvent) {
+  if (!resizeState) return
+  const { type, startX, startY, startWidth, startHeight } = resizeState
+  if (type === 'top') {
+    // Panel is anchored at the bottom: dragging the top edge up increases height.
+    const next = clampPanelSize({
+      width: panelSize.width || startWidth,
+      height: startHeight + (startY - event.clientY),
+    })
+    panelSize.height = Math.round(next.height)
+  } else {
+    // Panel is anchored at the right: dragging the left edge left increases width.
+    const next = clampPanelSize({
+      width: startWidth + (startX - event.clientX),
+      height: panelSize.height || startHeight,
+    })
+    panelSize.width = Math.round(next.width)
+  }
+}
+
+function onPanelResizeEnd() {
+  if (!resizeState) return
+  resizeState = null
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pointermove', onPanelResizeMove)
+    window.removeEventListener('pointerup', onPanelResizeEnd)
+    window.removeEventListener('pointercancel', onPanelResizeEnd)
+  }
+  if (typeof document !== 'undefined') {
+    document.body.style.userSelect = ''
+    document.documentElement.style.cursor = ''
+  }
+  savePanelSize()
+}
 
 const busy = computed(() =>
   messages.value.some(
@@ -489,10 +638,20 @@ watch(lang, () => {
 
 onMounted(() => {
   window.addEventListener('keydown', onWindowKeydown)
+  window.addEventListener('resize', onWindowResize)
+  loadPanelSize()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeydown)
+  window.removeEventListener('resize', onWindowResize)
+  window.removeEventListener('pointermove', onPanelResizeMove)
+  window.removeEventListener('pointerup', onPanelResizeEnd)
+  window.removeEventListener('pointercancel', onPanelResizeEnd)
+  if (typeof document !== 'undefined') {
+    document.body.style.userSelect = ''
+    document.documentElement.style.cursor = ''
+  }
   if (scrollRaf && typeof window !== 'undefined') window.cancelAnimationFrame(scrollRaf)
   abortActive()
 })
@@ -519,11 +678,27 @@ onBeforeUnmount(() => {
 
     <div
       v-else
+      ref="panelRef"
       class="kb-qa-panel"
+      :style="panelStyle"
       role="dialog"
       aria-modal="true"
       :aria-label="t.title"
     >
+      <div
+        class="kb-qa-resize kb-qa-resize-top"
+        role="separator"
+        aria-orientation="horizontal"
+        :aria-label="lang === 'en' ? 'Drag to resize height' : '拖拽调整高度'"
+        @pointerdown="startPanelResize('top', $event)"
+      ></div>
+      <div
+        class="kb-qa-resize kb-qa-resize-left"
+        role="separator"
+        aria-orientation="vertical"
+        :aria-label="lang === 'en' ? 'Drag to resize width' : '拖拽调整宽度'"
+        @pointerdown="startPanelResize('left', $event)"
+      ></div>
       <header class="kb-qa-header">
         <div class="kb-qa-header-title">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -735,19 +910,90 @@ onBeforeUnmount(() => {
 
 .kb-qa-panel {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: 16px;
+  bottom: 16px;
   z-index: 210;
   display: flex;
   flex-direction: column;
-  width: min(400px, calc(100vw - 32px));
-  height: min(640px, calc(100vh - 48px));
+  width: min(460px, calc(100vw - 32px));
+  height: min(calc(100vh - 32px), 960px);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
   border: 1px solid var(--vp-c-border);
   border-radius: 16px;
   background: var(--vp-c-bg);
   color: var(--vp-c-text-1);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.24);
   overflow: hidden;
+}
+
+/* 顶部/左侧拖拽调整大小（面板锚定右下角，向上/向左拖拽增加尺寸） */
+.kb-qa-resize {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+
+.kb-qa-resize-top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  cursor: ns-resize;
+}
+
+.kb-qa-resize-top::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--vp-c-border);
+  opacity: 0.75;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.kb-qa-resize-top:hover::after,
+.kb-qa-resize-top:active::after {
+  background: var(--vp-c-brand-1);
+  opacity: 1;
+}
+
+.kb-qa-resize-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.kb-qa-resize-left::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--vp-c-border);
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.kb-qa-panel:hover .kb-qa-resize-left::after,
+.kb-qa-resize-left:hover::after,
+.kb-qa-resize-left:active::after {
+  opacity: 0.7;
+}
+
+.kb-qa-resize-left:hover::after,
+.kb-qa-resize-left:active::after {
+  background: var(--vp-c-brand-1);
+  opacity: 1;
 }
 
 .kb-qa-header {
@@ -1070,6 +1316,37 @@ onBeforeUnmount(() => {
   white-space: pre;
 }
 
+.kb-qa-md :deep(.kb-qa-table-wrap) {
+  margin: 8px 0;
+  overflow-x: auto;
+  border-radius: 8px;
+}
+
+.kb-qa-md :deep(.kb-qa-table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.kb-qa-md :deep(.kb-qa-table th),
+.kb-qa-md :deep(.kb-qa-table td) {
+  padding: 6px 8px;
+  border: 1px solid var(--vp-c-border);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.kb-qa-md :deep(.kb-qa-table th) {
+  background: var(--vp-c-bg-soft);
+  font-weight: 600;
+}
+
+.kb-qa-md :deep(.kb-qa-table tbody tr:nth-child(even) td) {
+  background: var(--vp-c-bg-soft);
+}
+
 .kb-qa-md :deep(.kb-qa-inline-code) {
   padding: 1px 4px;
   border-radius: 4px;
@@ -1174,12 +1451,17 @@ onBeforeUnmount(() => {
 
   .kb-qa-panel {
     inset: 0;
-    width: 100vw;
-    height: 100vh;
-    height: 100dvh;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-width: none;
     max-height: none;
     border: none;
     border-radius: 0;
+  }
+
+  .kb-qa-resize {
+    display: none;
   }
 
   .kb-qa-messages {
