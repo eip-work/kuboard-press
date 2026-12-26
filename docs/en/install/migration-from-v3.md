@@ -9,7 +9,7 @@ Kuboard v3 and v4 are two independent products; v3 **cannot be upgraded in place
 Clusters must be re-imported into v4, and **you must supply the cluster credentials yourself** — v3 deliberately does not return kubeconfig / tokens through its API.
 
 ::: tip In one sentence
-The wizard migrates "people and permissions"; cluster credentials, licenses, MFA and access keys must be configured again.
+The wizard migrates "people and permissions"; cluster credentials, MFA and access keys must be configured again. A license file already obtained with v3 can be used in v4, but it is bound to the Kuboard access address: redirect the original access address to v4 and import the v3 license file in v4 to keep using it.
 :::
 
 ## v3 and v4 Can Run Side by Side
@@ -35,7 +35,7 @@ Please prepare the following:
 | **v3 access key (optional)** | If v3 uses external SSO / LDAP, password mode may not work. Create an AK/SK under v3 "Profile → Access keys" and use the access key mode |
 | **kubeconfig or ServiceAccount Token per cluster** | v3 never returns cluster credentials. Prepare a credential that can reach the apiserver directly; v3 agent clusters also need a reachable apiserver address |
 | **RBAC read permission** | Second-stage authorization reads RoleBinding / ClusterRoleBinding. The credential needs `list` on those resources, otherwise the wizard warns that cluster RBAC cannot be migrated automatically — you can skip it |
-| **v4 license** | v3 licenses cannot be used for v4; request one in advance |
+| **v4 license** | License files are bound to the Kuboard access address: if the original access address is redirected to v4, import the v3 license file in v4 to keep using it; if you switch to a new address, request a license bound to the new address in advance |
 | **v4 configuration backup** | Export a configuration backup before migrating, so you can roll back if needed |
 
 ## Using the Migration Wizard
@@ -66,7 +66,7 @@ Re-running compares against v3 data; if users already changed permissions in v4,
 | **Complete cluster credentials** | Clusters without credentials or with failed validation must be completed in v4 "Cluster management"; wait for the full sync to finish |
 | **Review second-stage authorization** | Degraded rules / aggregated roles / unmatched subjects in the report need manual grants in v4 |
 | **Reconfigure SSO / LDAP / OIDC** | Login integrations are not migrated; configure them in v4 "Settings → User login settings" |
-| **Request and import a v4 license** | v3 licenses cannot be used in v4 |
+| **Import a license** | License files are bound to the Kuboard access address: when the original access address is redirected to v4, import the v3 license file in v4 to keep using it; if you switch to a new address, request a license bound to the new address |
 | **Re-bind MFA** | MFA is not migrated; users re-bind it under "Profile" |
 | **Recreate access keys (AK/SK)** | v3 access keys are not migrated (administrators cannot list them); create new ones in v4 and update MCP / CI configuration |
 | **Reconfigure audit policy** | v3 audit policy and history are not migrated; configure audit rules again in v4 |
@@ -78,7 +78,6 @@ The following has no readable API in v3 or no equivalent in v4, and must be rebu
 
 | Item | Reason | What you need to do |
 | --- | --- | --- |
-| **v3 license** | Product policy: v3 / v4 licenses are not interchangeable | Request and import a v4 license |
 | **User passwords** | The v3 API never returns passwords | Sign in with the initial password and change it immediately |
 | **v3 `KUBOARD_ADMIN_DERAULT_PASSWORD`** | v4 uses `KUBOARD_ADMIN_DEFAULT_PASSWORD` instead (see [Environment Variables](../reference/kuboard-env#administrator-initial-password)) | Set the initial password of `admin` with the new variable name at deployment time; the old v3 name no longer works in v4 |
 | **MFA** | v3 stores plaintext seeds / recovery codes, incompatible with v4 TOTP + bcrypt | Users re-bind MFA in v4 |
@@ -102,9 +101,14 @@ In such cases the wizard **grants less rather than more**; complete them from th
 v4 requires cluster names of 3–24 characters. A v3 cluster name outside that range still migrates (direct DB write), but must be renamed before editing it in the v4 UI.
 :::
 
-## v3 and v4 Licensing Are Mutually Independent
+## v3 License Files Can Be Used in v4
 
-v3 license files and v4 licensing are mutually independent: a v3 license cannot be imported into v4, and a v4 license cannot be used in v3. While v3 and v4 run side by side, each needs its own license. For the differences between the free and Enhanced editions, see [Licensing and Support](../support/).
+A license file already obtained with v3 can be used directly in v4; there is no need to request a new one. However, **a license file is bound to the Kuboard access address**:
+
+- If you keep the original access address (redirect the original access address to v4) and import the v3 license file under "System Management → Settings → License" in v4, it works normally;
+- If v4 uses a new access address, request a license file bound to the new address.
+
+For matching rules and other details, see [License Files](../support/license-install); for the differences between the free and Enhanced editions, see [Licensing and Support](../support/).
 
 ## Failure and Rollback
 

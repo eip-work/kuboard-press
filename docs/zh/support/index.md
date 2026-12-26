@@ -23,6 +23,7 @@ Kuboard 是基于 Kubernetes 的容器管理平台。本页说明如何获得授
 | CustomResourceDefinition / CR 管理 | :white_check_mark: | :white_check_mark: |
 | 网络策略（NetworkPolicy）管理 | :white_check_mark: | :white_check_mark: |
 | 自动伸缩（HorizontalPodAutoscaler）管理 | :white_check_mark: | :white_check_mark: |
+| 全局搜索（跨集群资源检索） | :white_check_mark: | :white_check_mark: |
 | **Kubernetes 存储管理** | | |
 | 存储类、存储卷、存储卷声明管理 | :white_check_mark: | :white_check_mark: |
 | 存储快照类、存储快照管理 | :white_check_mark: | :white_check_mark: |
@@ -41,20 +42,25 @@ Kuboard 是基于 Kubernetes 的容器管理平台。本页说明如何获得授
 | **Kubernetes 问题诊断** | | |
 | Top Nodes / Top Pods（资源监控） | :white_check_mark: | :white_check_mark: |
 | 事件列表（整合到关联对象的上下文） | :white_check_mark: | :white_check_mark: |
+| 工作负载诊断（结论 + 证据链） | :white_check_mark: | :white_check_mark: |
 | 容器日志界面（实时/下载） | :white_check_mark: | :white_check_mark: |
 | 容器 Web 终端界面 | :white_check_mark: | :white_check_mark: |
 | 文件浏览器（查看/编辑/上传/下载容器中的文件） | :white_check_mark: | :white_check_mark: |
+| 节点终端 NodeShell | :white_check_mark: | :white_check_mark: |
+| 调试容器 Debug Container | :white_check_mark: | :white_check_mark: |
 | YAML 预览、编辑、对比 | :white_check_mark: | :white_check_mark: |
 | 资源全景图（交互式拓扑可视化） | :white_check_mark: | :white_check_mark: |
 | **认证与授权** | | |
 | Kuboard 内建用户库（用户/用户组/角色） | :white_check_mark: | :white_check_mark: |
+| LDAP / AD 登录 | :white_check_mark: | :white_check_mark: |
 | Webhook 外部用户库对接 | :white_check_mark: | :white_check_mark: |
+| OIDC / GitLab 单点登录 | :white_check_mark: | :white_check_mark: |
 | Kubernetes RBAC 授权 | :white_check_mark: | :white_check_mark: |
 | 多因子认证（MFA / TOTP） | :white_check_mark: | :white_check_mark: |
 | 密码策略 | :white_check_mark: | :white_check_mark: |
 | **多集群管理** | | |
 | 通过 kubeconfig 导入集群 | :white_check_mark: | :white_check_mark: |
-| 通过 kuboard-agent 导入集群 | :white_check_mark: | :white_check_mark: |
+| 通过 ServiceAccount Token 导入集群 | :white_check_mark: | :white_check_mark: |
 | 管理不超过三个 Kubernetes 集群 | :white_check_mark: | :white_check_mark: |
 | 管理超过三个 Kubernetes 集群 | :x: | :white_check_mark: |
 | **Helm 应用管理** | | |
@@ -64,22 +70,30 @@ Kuboard 是基于 Kubernetes 的容器管理平台。本页说明如何获得授
 | **AI 与自动化（MCP）** | | |
 | MCP Server（Model Context Protocol，Streamable HTTP / SSE，兼容 opencode / Claude / Cursor 等 AI 客户端） | :white_check_mark: | :white_check_mark: |
 | K8s 运维工具集（工作负载 / Pod / 节点 / 配置 / 事件 / 自定义资源 的查询与操作） | :white_check_mark: | :white_check_mark: |
-| Prometheus 查询工具（指标查询、RBAC 逐条鉴权、聚合查询策略） | :white_check_mark: | :white_check_mark: |
+| 可观测性查询工具（Prometheus 指标、Loki 日志、Alertmanager 告警与静默） | :white_check_mark: | :white_check_mark: |
 | 诊断 Prompt（诊断 Pod / 清理孤儿 PVC / 生成 Deployment YAML） | :white_check_mark: | :white_check_mark: |
 | 资源变更实时订阅推送（SSE） | :white_check_mark: | :white_check_mark: |
-| 高危操作确认令牌（危险级工具需二次确认） | :white_check_mark: | :white_check_mark: |
+| 变更计划审批（写操作统一经 plan 提交，人工审批后执行） | :white_check_mark: | :white_check_mark: |
+| Agent 审批策略（自动批准规则 / 影子模式） | :white_check_mark: | :white_check_mark: |
+| Agent 变更审批工作台（待审批 / 历史 / 变更集 / 计划有效期与对象新鲜度校验） | :white_check_mark: | :white_check_mark: |
+| Agent 总览与工具使用成效统计 | :white_check_mark: | :white_check_mark: |
 | 工具白名单 + 限流 + 审计脱敏 | :white_check_mark: | :white_check_mark: |
 | **审计与可观测性** | | |
-| 操作审计日志（当天） | :white_check_mark: | :white_check_mark: |
-| 操作审计日志（历史） | :x: | :white_check_mark: |
+| 操作审计日志 / 资源变更历史（当天） | :white_check_mark: | :white_check_mark: |
+| 操作审计日志 / 资源变更历史（历史） | :x: | :white_check_mark: |
 | 审计策略配置 | :white_check_mark: | :white_check_mark: |
+| 平台健康诊断（一键修复 / 反向代理与容量诊断） | :white_check_mark: | :white_check_mark: |
+| 配置备份（导出 / 导入） | :white_check_mark: | :white_check_mark: |
+| 算力（GPU）视图（卡型分布 / 分配 / 趋势） | :white_check_mark: | :white_check_mark: |
+| 推理发布预检与推理服务指标（vLLM / SGLang） | :white_check_mark: | :white_check_mark: |
 | Kuboard Proxy（Web 版 kubectl proxy） | :white_check_mark: | :white_check_mark: |
 | **Kuboard 特色功能** | | |
+| 从 Kuboard v3 迁移（内置迁移向导） | :white_check_mark: | :white_check_mark: |
 | 镜像版本调整（批量修改工作负载镜像） | :white_check_mark: | :white_check_mark: |
 | 导入/导出 K8S 对象（YAML） | :white_check_mark: | :white_check_mark: |
 | 持续部署对接接口（镜像更新/重启） | :white_check_mark: | :white_check_mark: |
 | Kuboard 套件市场（Addon 市场） | :white_check_mark: | :white_check_mark: |
-| 系统配置（可禁用菜单项等） | :white_check_mark: | :white_check_mark: |
+| 系统设置（菜单项管理、MCP、Agent 审批策略、审计策略等） | :white_check_mark: | :white_check_mark: |
 | K8sCapability 版本兼容抽象层（支持 K8s 1.15+） | :white_check_mark: | :white_check_mark: |
 | 资源可用性治理（自动探测集群组件安装状态） | :white_check_mark: | :white_check_mark: |
 | Kuboard 高可用部署模式 | :x: | :white_check_mark: |

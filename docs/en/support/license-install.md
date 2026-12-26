@@ -16,7 +16,7 @@ Managing more than 3 Kubernetes clusters requires importing a license file (Lice
 | Each additional cluster | 1 more |
 
 - License files are bound to a "Kuboard Access Endpoint": the banner at the top of the list only counts valid license files matching the current access address;
-- License files already obtained with Kuboard V3 can be used directly with Kuboard V4.
+- License files already obtained with Kuboard V3 can be used directly with Kuboard V4; license files are bound to the access address, so redirect the original access address to V4 and import the license file in V4, or request a license file matching the V4 access address.
 
 ## Obtain a License
 
@@ -73,5 +73,5 @@ License files tagged "Matched" count toward the banner count at the top and are 
 
 - **Importing the same license file twice**: Kuboard shows "License file xxx already exists. The same license file cannot be imported twice." — no need to re-import;
 - **No visible change after a successful import**: a successful import prompts you to refresh the page; the license takes effect only after the refresh;
-- **Can a V3 license file be used with V4?**: Yes. License files already obtained with V3 can be used directly with V4;
+- **Can a V3 license file be used with V4?**: Yes. License files are bound to the Kuboard access address: redirect the original access address to V4 and import the v3 license file in V4 and it works normally; if you switch to a new access address, request a license file matching that address;
 - **Cluster count reached the limit**: when you perform an operation on a cluster that exceeds the licensed capacity, Kuboard prompts "Missing License" with a one-click jump to the license file page; purchase and import more license files to unlock it.
