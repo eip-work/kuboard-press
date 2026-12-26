@@ -24,6 +24,11 @@ pnpm docs:dev       # 本地开发
 pnpm docs:build     # 构建站点
 ```
 
+站点能力：
+
+- **站内搜索**：使用 VitePress 内置本地搜索（minisearch，构建时生成索引，无需外部服务），中英文文案已本地化。
+- **AI 友好输出**：`pnpm docs:build` 会在产物根目录自动生成 `/llms.txt`（文档索引）与 `/llms-full.txt`（中英文全文），供 AI 客户端读取，内容随文档构建同步更新。
+
 ## 版权与许可
 
 Kuboard 软件为免费软件，具体使用条款请参阅官网 <https://kuboard.cn>。

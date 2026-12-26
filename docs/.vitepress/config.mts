@@ -435,6 +435,169 @@ const enSidebar = {
   ],
 }
 
+// ---------------------------------------------------------------------------
+// llms.txt / llms-full.txt：构建时由 Markdown 源文件自动生成，
+// 供 AI 客户端 / 爬虫读取文档索引与全文（详见 https://llmstxt.org）。
+// ---------------------------------------------------------------------------
+
+interface DocEntry {
+  lang: 'zh' | 'en'
+  relPath: string
+  urlPath: string
+  section: string
+  title: string
+  description: string
+  body: string
+}
+
+const SECTION_LABELS: Record<string, { zh: string; en: string }> = {
+  '': { zh: '总览', en: 'Overview' },
+  install: { zh: '安装与升级', en: 'Install & Upgrade' },
+  guide: { zh: '使用指南', en: 'Guide' },
+  helm: { zh: 'Helm', en: 'Helm' },
+  user: { zh: '用户与认证', en: 'Users & Authentication' },
+  mcp: { zh: 'MCP 与 AI', en: 'MCP & AI' },
+  ops: { zh: '运维', en: 'Operations' },
+  reference: { zh: '参考', en: 'Reference' },
+  changelog: { zh: '更新日志', en: 'Changelog' },
+  support: { zh: '支持', en: 'Support' },
+}
+
+const SECTION_ORDER = ['', 'install', 'guide', 'helm', 'user', 'mcp', 'ops', 'reference', 'changelog', 'support']
+
+const PAGE_TITLES: Record<string, { heading: string; intro: string }> = {
+  zh: {
+    heading: '中文文档',
+    intro: 'Kuboard V4 是基于 Kubernetes 的多集群容器管理平台官方文档，本页为中文文档索引。',
+  },
+  en: {
+    heading: 'English Documentation',
+    intro:
+      'Kuboard V4 is the official documentation for the Kubernetes multi-cluster management platform. This section indexes the English documentation.',
+  },
+}
+
+function parseMarkdownDoc(raw: string): { title: string; description: string; body: string } {
+  let content = raw
+  let description = ''
+  const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
+  if (fmMatch) {
+    const descLine = fmMatch[1].match(/^description:\s*(.+)$/m)
+    if (descLine) {
+      let desc = descLine[1].trim()
+      if (
+        (desc.startsWith('"') && desc.endsWith('"')) ||
+        (desc.startsWith("'") && desc.endsWith("'"))
+      ) {
+        desc = desc.slice(1, -1)
+      }
+      description = desc.replace(/\\"/g, '"')
+    }
+    content = content.slice(fmMatch[0].length)
+  }
+  const h1Match = content.match(/^#\s+(.+)$/m)
+  const title = h1Match ? h1Match[1].trim() : ''
+  return { title, description, body: content.trim() }
+}
+
+function collectDocs(srcDir: string, lang: 'zh' | 'en'): DocEntry[] {
+  const docs: DocEntry[] = []
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        walk(full)
+      } else if (entry.name.endsWith('.md')) {
+        const relativePath = path.relative(srcDir, full).split(path.sep).join('/')
+        const segments = relativePath.split('/')
+        const section = segments.length > 2 ? segments[1] : ''
+        const raw = fs.readFileSync(full, 'utf-8')
+        const { title, description, body } = parseMarkdownDoc(raw)
+        const fallbackTitle =
+          relativePath === `${lang}/index.md`
+            ? lang === 'zh'
+              ? 'Kuboard V4 文档首页'
+              : 'Kuboard V4 Documentation Home'
+            : segments[segments.length - 1].replace(/\.md$/, '')
+        docs.push({
+          lang,
+          relPath: relativePath,
+          urlPath: relPathToUrl(relativePath),
+          section,
+          title: title || fallbackTitle,
+          description,
+          body,
+        })
+      }
+    }
+  }
+  walk(path.join(srcDir, lang))
+  docs.sort((a, b) => a.relPath.localeCompare(b.relPath))
+  return docs
+}
+
+function groupDocsBySection(docs: DocEntry[]): Array<[string, DocEntry[]]> {
+  const groups = new Map<string, DocEntry[]>()
+  for (const doc of docs) {
+    const list = groups.get(doc.section) ?? []
+    list.push(doc)
+    groups.set(doc.section, list)
+  }
+  const known = SECTION_ORDER.filter((s) => groups.has(s))
+  const extra = [...groups.keys()].filter((s) => !SECTION_ORDER.includes(s)).sort()
+  return [...known, ...extra].map((section) => [section, groups.get(section)!])
+}
+
+function buildLlmsTxt(zhDocs: DocEntry[], enDocs: DocEntry[]): string {
+  const lines: string[] = [
+    '# Kuboard V4',
+    '',
+    '> Kuboard V4 是基于 Kubernetes 的多集群容器管理平台官方文档。',
+    '> Official documentation for the Kuboard V4 Kubernetes multi-cluster container management platform.',
+    '',
+    `- 完整文档全文（供 AI 一次性读取）：${SITE_HOST}/llms-full.txt`,
+    `- Site map: ${SITE_HOST}/sitemap.xml`,
+    '',
+  ]
+  for (const [lang, docs] of [
+    ['zh', zhDocs],
+    ['en', enDocs],
+  ] as const) {
+    const meta = PAGE_TITLES[lang]
+    lines.push(`## ${meta.heading}`, '', `> ${meta.intro}`, '')
+    for (const [section, entries] of groupDocsBySection(docs)) {
+      const label = SECTION_LABELS[section]?.[lang] ?? section
+      lines.push(`### ${label}`, '')
+      for (const doc of entries) {
+        const suffix = doc.description ? `: ${doc.description}` : ''
+        lines.push(`- [${doc.title}](${SITE_HOST}${doc.urlPath})${suffix}`)
+      }
+      lines.push('')
+    }
+  }
+  return lines.join('\n').trimEnd() + '\n'
+}
+
+function buildLlmsFullTxt(zhDocs: DocEntry[], enDocs: DocEntry[]): string {
+  const parts: string[] = [
+    '# Kuboard V4 Documentation (Full Text)',
+    '',
+    '> 本文件由构建过程根据 kuboard.cn 文档源文件自动生成，包含中文与英文全部页面原文。',
+    '> 文档索引见 ' + SITE_HOST + '/llms.txt；页面之间以 `---` 分隔，每页标注了来源 URL。',
+  ]
+  for (const [lang, docs] of [
+    ['zh', zhDocs],
+    ['en', enDocs],
+  ] as const) {
+    const meta = PAGE_TITLES[lang]
+    parts.push('', `## ${meta.heading}`, '')
+    for (const doc of docs) {
+      parts.push(`# ${doc.title}`, '', `URL: ${SITE_HOST}${doc.urlPath}`, '', doc.body, '', '---', '')
+    }
+  }
+  return parts.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n'
+}
+
 export default withMermaid(defineConfig({
   lang: 'zh-CN',
   title: 'Kuboard V4',
@@ -444,6 +607,7 @@ export default withMermaid(defineConfig({
   head: [
     ['link', { rel: 'icon', href: '/favicon.png' }],
     ['meta', { name: 'theme-color', content: '#007af5' }],
+    ['link', { rel: 'alternate', type: 'text/plain', href: '/llms.txt', title: 'llms.txt' }],
     // Google Analytics（与 kuboard-press 一致，ID = UA-144196556-1）
     ['script', { async: true, src: 'https://www.googletagmanager.com/gtag/js?id=UA-144196556-1' }],
     ['script', {}, `
@@ -456,6 +620,58 @@ export default withMermaid(defineConfig({
 
   cleanUrls: true,
   lastUpdated: true,
+
+  // 本地全文搜索（基于 minisearch，构建时自动生成索引，无需外部服务）
+  themeConfig: {
+    search: {
+      provider: 'local',
+      options: {
+        detailedView: true,
+        locales: {
+          zh: {
+            translations: {
+              button: { buttonText: '搜索文档', buttonAriaLabel: '搜索文档' },
+              modal: {
+                displayDetails: '显示详细列表',
+                resetButtonTitle: '清除搜索',
+                backButtonTitle: '关闭搜索',
+                noResultsText: '未找到相关结果',
+                footer: {
+                  selectText: '选择',
+                  selectKeyAriaLabel: '回车键',
+                  navigateText: '切换',
+                  navigateUpKeyAriaLabel: '上箭头',
+                  navigateDownKeyAriaLabel: '下箭头',
+                  closeText: '关闭',
+                  closeKeyAriaLabel: '退出键',
+                },
+              },
+            },
+          },
+          en: {
+            translations: {
+              button: { buttonText: 'Search docs', buttonAriaLabel: 'Search docs' },
+              modal: {
+                displayDetails: 'Display detailed list',
+                resetButtonTitle: 'Reset search',
+                backButtonTitle: 'Close search',
+                noResultsText: 'No results for',
+                footer: {
+                  selectText: 'to select',
+                  selectKeyAriaLabel: 'enter',
+                  navigateText: 'to navigate',
+                  navigateUpKeyAriaLabel: 'up arrow',
+                  navigateDownKeyAriaLabel: 'down arrow',
+                  closeText: 'to close',
+                  closeKeyAriaLabel: 'escape',
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
 
   transformHead({ pageData, siteData }) {
     // 与 v3 站点保持一致：canonical + Open Graph + Twitter Card。
@@ -532,6 +748,12 @@ export default withMermaid(defineConfig({
         .join('') +
       `</urlset>\n`
     fs.writeFileSync(path.join(outDir, 'sitemap.xml'), sitemap)
+
+    // 生成 llms.txt / llms-full.txt（供 AI 客户端读取文档索引与全文）
+    const zhDocs = collectDocs(siteConfig.srcDir, 'zh')
+    const enDocs = collectDocs(siteConfig.srcDir, 'en')
+    fs.writeFileSync(path.join(outDir, 'llms.txt'), buildLlmsTxt(zhDocs, enDocs))
+    fs.writeFileSync(path.join(outDir, 'llms-full.txt'), buildLlmsFullTxt(zhDocs, enDocs))
   },
 
   locales: {
